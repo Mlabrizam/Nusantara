@@ -257,22 +257,61 @@ KON.CONFIG = {
     },
     pelontar: {
       id: 'pelontar',
-      name: 'Tank Pelontar',
+      name: 'Pelontar Batu',
       short: 'Pelontar',
-      cost: { wood: 130, food: 40, gold: 120 },
+      cost: { wood: 110, food: 40, gold: 100 },
       hp: 490,
-      enemyHp: 260,
+      enemyHp: 280,
       attack: 58,
-      enemyAttack: 30,
+      enemyAttack: 34,
       range: 13.0,
       speed: 2.2,
-      cooldown: 2.75,
+      cooldown: 2.65,
       splashRadius: 2.8,
       vision: 9,
       isSiege: true,
       requiresTech: { istana: 2 },
       spawnAt: 'barak',
       icon: 'pelontar'
+    },
+    pesawat: {
+      id: 'pesawat',
+      name: 'Pesawat Pengebom',
+      short: 'Pesawat',
+      cost: { wood: 110, food: 35, gold: 165 },
+      hp: 420,
+      enemyHp: 270,
+      attack: 74,
+      enemyAttack: 42,
+      range: 10.5,
+      speed: 6.4,
+      cooldown: 2.35,
+      splashRadius: 3.5,
+      vision: 13,
+      isAir: true,
+      requiresTech: { istana: 5 },
+      spawnAt: 'barak',
+      icon: 'pesawat'
+    },
+    roket: {
+      id: 'roket',
+      name: 'Peluncur Roket',
+      short: 'Roket',
+      cost: { wood: 140, food: 40, gold: 210 },
+      hp: 560,
+      enemyHp: 330,
+      attack: 120,
+      enemyAttack: 65,
+      range: 18.5,
+      speed: 2.45,
+      cooldown: 3.1,
+      splashRadius: 4.2,
+      vision: 13,
+      isSiege: true,
+      isRocket: true,
+      requiresTech: { istana: 6 },
+      spawnAt: 'barak',
+      icon: 'roket'
     },
     perahu_ikan: {
       id: 'perahu_ikan',
@@ -318,28 +357,46 @@ KON.CONFIG = {
       name: 'Tembok',
       tiers: [
         { level: 1, label: 'Kayu', cost: null, hpMult: 1.0 },
-        { level: 2, label: 'Bata Merah', cost: { wood: 80, food: 0, gold: 60 }, hpMult: 1.6 },
-        { level: 3, label: 'Andesit', cost: { wood: 110, food: 0, gold: 130 }, hpMult: 2.35 }
+        { level: 2, label: 'Bata', cost: { wood: 75, food: 0, gold: 55 }, hpMult: 1.55 },
+        { level: 3, label: 'Andesit', cost: { wood: 105, food: 0, gold: 110 }, hpMult: 2.25 },
+        { level: 4, label: 'Beton', cost: { wood: 135, food: 0, gold: 165 }, hpMult: 3.1 },
+        { level: 5, label: 'Baja', cost: { wood: 170, food: 0, gold: 230 }, hpMult: 4.1 },
+        { level: 6, label: 'Perisai', cost: { wood: 210, food: 0, gold: 310 }, hpMult: 5.3 }
       ]
     },
     senjata: {
       id: 'senjata',
-      name: 'Senjata & Zirah',
+      name: 'Senjata & Kendaraan',
       tiers: [
         { level: 1, label: 'Perunggu', cost: null, atkMult: 1.0, hpMult: 1.0 },
-        { level: 2, label: 'Besi', cost: { wood: 45, food: 40, gold: 75 }, atkMult: 1.38, hpMult: 1.25 },
-        { level: 3, label: 'Pamor', cost: { wood: 70, food: 60, gold: 145 }, atkMult: 1.85, hpMult: 1.55 }
+        { level: 2, label: 'Besi', cost: { wood: 45, food: 35, gold: 65 }, atkMult: 1.35, hpMult: 1.24 },
+        { level: 3, label: 'Pamor', cost: { wood: 70, food: 55, gold: 120 }, atkMult: 1.75, hpMult: 1.50 },
+        { level: 4, label: 'Senapan', cost: { wood: 105, food: 80, gold: 185 }, atkMult: 2.35, hpMult: 1.88 },
+        { level: 5, label: 'Tank & Motor', cost: { wood: 145, food: 110, gold: 260 }, atkMult: 3.15, hpMult: 2.38 },
+        { level: 6, label: 'Roket', cost: { wood: 185, food: 140, gold: 350 }, atkMult: 4.15, hpMult: 2.95 }
       ]
     },
     istana: {
       id: 'istana',
-      name: 'Istana & Armada',
+      name: 'Era Kerajaan',
       tiers: [
         { level: 1, label: 'Desa', cost: null, hpMult: 1.0, popBonus: 0 },
-        { level: 2, label: 'Kadipaten', cost: { wood: 95, food: 80, gold: 90 }, hpMult: 1.45, popBonus: 8 },
-        { level: 3, label: 'Keraton', cost: { wood: 150, food: 120, gold: 170 }, hpMult: 2.0, popBonus: 16 }
+        { level: 2, label: 'Kadipaten', cost: { wood: 85, food: 70, gold: 80 }, hpMult: 1.42, popBonus: 6 },
+        { level: 3, label: 'Keraton', cost: { wood: 125, food: 105, gold: 140 }, hpMult: 1.95, popBonus: 12 },
+        { level: 4, label: 'Kolonial', cost: { wood: 170, food: 140, gold: 210 }, hpMult: 2.65, popBonus: 18 },
+        { level: 5, label: 'Modern', cost: { wood: 220, food: 185, gold: 295 }, hpMult: 3.55, popBonus: 24 },
+        { level: 6, label: 'Futuristik', cost: { wood: 280, food: 230, gold: 390 }, hpMult: 4.7, popBonus: 32 }
       ]
     }
+  },
+
+  getUnitDisplayName(type, weaponTier) {
+    const wt = weaponTier || 1;
+    if (type === 'tombak') return wt >= 5 ? 'Infanteri Modern' : wt >= 4 ? 'Prajurit Senapan' : 'Tombak Royal';
+    if (type === 'pemanah') return wt >= 5 ? 'Penembak Jitu' : wt >= 4 ? 'Penembak Senapan' : 'Pemanah Royal';
+    if (type === 'kavaleri') return wt >= 5 ? 'Motor Tempur' : wt >= 4 ? 'Kavaleri Baja' : 'Kavaleri Surya';
+    if (type === 'pelontar') return wt >= 5 ? 'Tank Tempur' : wt >= 4 ? 'Meriam Baja' : 'Pelontar Batu';
+    return (this.UNITS[type] && this.UNITS[type].name) || type;
   },
 
   gridToWorld(gx, gz) {

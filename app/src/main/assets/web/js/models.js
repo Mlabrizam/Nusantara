@@ -41,12 +41,25 @@ KON.Models = (function () {
     sandal: new THREE.MeshStandardMaterial({ color: 0x2B1D14, roughness: 0.9, flatShading: true }),
     rope: new THREE.MeshStandardMaterial({ color: 0xA6895B, roughness: 0.92, flatShading: true }),
     fish: new THREE.MeshStandardMaterial({ color: 0xCBE8F7, roughness: 0.22, metalness: 0.75, flatShading: true }),
-    flame: new THREE.MeshBasicMaterial({ color: 0xFFB347 })
+    flame: new THREE.MeshBasicMaterial({ color: 0xFFB347 }),
+    // Modern & Futuristic Tier 4-6 low-poly cached materials
+    concrete: new THREE.MeshStandardMaterial({ color: 0x93989B, roughness: 0.86, metalness: 0.08, flatShading: true }),
+    darkSteel: new THREE.MeshStandardMaterial({ color: 0x3D464E, roughness: 0.38, metalness: 0.78, flatShading: true }),
+    olive: new THREE.MeshStandardMaterial({ color: 0x4E5E42, roughness: 0.72, metalness: 0.14, flatShading: true }),
+    tireBlack: new THREE.MeshStandardMaterial({ color: 0x1E2124, roughness: 0.92, flatShading: true }),
+    glassBlue: new THREE.MeshStandardMaterial({ color: 0x7EC8E8, roughness: 0.16, metalness: 0.75, flatShading: true }),
+    energyShield: new THREE.MeshStandardMaterial({ color: 0x4A9BB8, emissive: 0x1B6D94, emissiveIntensity: 0.45, roughness: 0.2, metalness: 0.7, flatShading: true }),
+    plasmaCyan: new THREE.MeshStandardMaterial({ color: 0x8EF2FF, emissive: 0x26C4E8, emissiveIntensity: 0.85, roughness: 0.15, flatShading: true }),
+    rocketRed: new THREE.MeshStandardMaterial({ color: 0xD94538, roughness: 0.42, metalness: 0.28, flatShading: true }),
+    jetGlow: new THREE.MeshBasicMaterial({ color: 0x7BEBFF })
   };
 
   function getWallMaterial(tier) {
-    if (tier === 2) return mats.terracotta;
+    if (tier >= 6) return mats.energyShield;
+    if (tier === 5) return mats.darkSteel;
+    if (tier === 4) return mats.concrete;
     if (tier === 3) return mats.andesite;
+    if (tier === 2) return mats.terracotta;
     return mats.teakLight;
   }
 
@@ -65,8 +78,10 @@ KON.Models = (function () {
   }
 
   function getWeaponMaterial(tier) {
-    if (tier === 2) return mats.iron;
+    if (tier >= 6) return mats.plasmaCyan;
+    if (tier >= 4) return mats.darkSteel;
     if (tier === 3) return mats.pamor;
+    if (tier === 2) return mats.iron;
     return mats.bronze;
   }
 
@@ -614,11 +629,114 @@ KON.Models = (function () {
       bodyRoot.add(hull, trim, bow, sternCabin, cabinRoof, weaponPivot);
       grp.userData.hpBar = createHpBar(1.8, 3.25);
       grp.add(grp.userData.hpBar);
+    } else if (type === 'pesawat') {
+      // Modern Twin-Wing Bomber Jet (flies above terrain & walls!)
+      const fuse = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.34, 2.35), weaponTier >= 6 ? mats.darkSteel : mats.olive);
+      fuse.position.y = 0.2;
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.65, 6), kMats.cloth);
+      nose.rotation.x = Math.PI / 2;
+      nose.position.set(0, 0.2, 1.48);
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.20, 0.62), mats.glassBlue);
+      canopy.position.set(0, 0.40, 0.55);
+      const wings = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.08, 0.72), kMats.cloth);
+      wings.position.set(0, 0.22, 0.12);
+      const tailWing = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.07, 0.42), mats.darkSteel);
+      tailWing.position.set(0, 0.28, -0.98);
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.56, 0.48), kMats.banner);
+      fin.position.set(0, 0.54, -0.98);
+      [-0.65, 0.65].forEach(ex => {
+        const eng = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.55, 6), mats.darkSteel);
+        eng.rotation.x = Math.PI / 2;
+        eng.position.set(ex, 0.14, -0.02);
+        const glow = new THREE.Mesh(new THREE.SphereGeometry(0.10, 6, 5), mats.jetGlow);
+        glow.position.set(ex, 0.14, -0.34);
+        bodyRoot.add(eng, glow);
+      });
+      bodyRoot.add(fuse, nose, canopy, wings, tailWing, fin);
+      grp.userData.hpBar = createHpBar(1.5, 1.35);
+      grp.add(grp.userData.hpBar);
+    } else if (type === 'roket') {
+      // Futuristik Mobile Rocket Artillery Launcher (Lv.6)
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.48, 2.05), mats.darkSteel);
+      hull.position.y = 0.52;
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.44, 0.72), kMats.cloth);
+      cab.position.set(0, 0.90, 0.62);
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.24, 0.08), mats.glassBlue);
+      glass.position.set(0, 0.96, 0.98);
+      const wRadius = 0.34;
+      const wFL = createWheel(wRadius, 0.18); wFL.position.set(-0.72, wRadius, 0.66);
+      const wFR = createWheel(wRadius, 0.18); wFR.position.set(0.72, wRadius, 0.66);
+      const wBL = createWheel(wRadius, 0.18); wBL.position.set(-0.72, wRadius, -0.66);
+      const wBR = createWheel(wRadius, 0.18); wBR.position.set(0.72, wRadius, -0.66);
+      grp.add(wFL, wFR, wBL, wBR);
+      siegeWheels = [wFL, wFR, wBL, wBR];
+
+      // Angled twin rocket pod launcher
+      weaponPivot.position.set(0, 0.92, -0.32);
+      const pod = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.46, 1.26), mats.olive);
+      pod.rotation.x = -0.38;
+      weaponPivot.add(pod);
+      [-0.28, 0.28].forEach(rx => {
+        const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.38, 6), mats.darkSteel);
+        tube.rotation.x = Math.PI / 2 - 0.38;
+        tube.position.set(rx, 0.12, 0.1);
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.34, 6), mats.rocketRed);
+        nose.rotation.x = Math.PI / 2 - 0.38;
+        nose.position.set(rx, 0.38, 0.72);
+        const ring = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 0.16), mats.plasmaCyan);
+        ring.position.set(rx, 0.08, -0.35);
+        weaponPivot.add(tube, nose, ring);
+      });
+      bodyRoot.add(hull, cab, glass, weaponPivot);
+      grp.userData.hpBar = createHpBar(1.6, 2.35);
+      grp.add(grp.userData.hpBar);
+    } else if (type === 'pelontar' && weaponTier >= 5) {
+      // Modern Battle Tank (replaces cannon/catapult at Lv.5+)
+      const treadMat = mats.tireBlack;
+      const hullMat = weaponTier >= 6 ? mats.darkSteel : mats.olive;
+      const treadL = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.42, 2.15), treadMat);
+      treadL.position.set(-0.68, 0.21, 0);
+      const treadR = treadL.clone(); treadR.position.x = 0.68;
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.48, 2.02), hullMat);
+      hull.position.y = 0.48;
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.10, 1.88), kMats.cloth);
+      stripe.position.y = 0.56;
+      const turret = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.42, 1.06), kMats.cloth);
+      turret.position.set(0, 0.90, -0.06);
+      const hatch = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.22, 0.10, 6), mats.darkSteel);
+      hatch.position.set(0, 1.15, -0.08);
+      weaponPivot.position.set(0, 0.94, 0.42);
+      const gun = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 1.55, 6), weaponTier >= 6 ? mats.plasmaCyan : mats.darkSteel);
+      gun.rotation.x = Math.PI / 2;
+      gun.position.z = 0.72;
+      weaponPivot.add(gun);
+      bodyRoot.add(treadL, treadR, hull, stripe, turret, hatch, weaponPivot);
+      grp.userData.hpBar = createHpBar(1.6, 2.05);
+      grp.add(grp.userData.hpBar);
+    } else if (type === 'pelontar' && weaponTier === 4) {
+      // Colonial Iron Cannon (replaces catapult at Lv.4)
+      const carriage = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.30, 1.38), mats.teakDark);
+      carriage.position.y = 0.50;
+      const wRadius = 0.44;
+      const wL = createWheel(wRadius, 0.15); wL.position.set(-0.60, wRadius, 0.12);
+      const wR = createWheel(wRadius, 0.15); wR.position.set(0.60, wRadius, 0.12);
+      grp.add(wL, wR);
+      siegeWheels = [wL, wR];
+      weaponPivot.position.set(0, 0.76, 0.1);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.25, 1.65, 8), mats.darkSteel);
+      barrel.rotation.x = Math.PI / 2.08;
+      barrel.position.set(0, 0.08, 0.42);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.14, 8), kMats.trim);
+      band.rotation.x = Math.PI / 2.08;
+      band.position.set(0, 0.06, 0.05);
+      weaponPivot.add(barrel, band);
+      bodyRoot.add(carriage, weaponPivot);
+      grp.userData.hpBar = createHpBar(1.4, 1.95);
+      grp.add(grp.userData.hpBar);
     } else if (type === 'pelontar') {
-      // Armored Royal Tank / Pelontar Batu Nusantara (unlocked at Istana Lv.2+)
+      // Armored Royal Tank / Pelontar Batu Nusantara (Lv.1-3)
       const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.58, 1.92), mats.teakDark);
       chassis.position.y = 0.68;
-      chassis.castShadow = true;
       const armorPlates = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.24, 1.72), isPlayer ? mats.gold : mats.andesite);
       armorPlates.position.y = 0.86;
       const prow = new THREE.Mesh(new THREE.ConeGeometry(0.75, 0.65, 4), isPlayer ? mats.iron : mats.andesiteDark);
@@ -665,6 +783,36 @@ KON.Models = (function () {
 
       bodyRoot.add(chassis, armorPlates, prow, frontDeck, weaponPivot, fPole, flag);
       grp.userData.hpBar = createHpBar(1.6, 2.68);
+      grp.add(grp.userData.hpBar);
+    } else if (type === 'kavaleri' && weaponTier >= 5) {
+      // Combat Motorcycle / Motor Tempur (replaces horse at Lv.5+!)
+      const wRad = 0.30;
+      const wF = createWheel(wRad, 0.14); wF.position.set(0, wRad, 0.58);
+      const wB = createWheel(wRad, 0.14); wB.position.set(0, wRad, -0.58);
+      grp.add(wF, wB);
+      siegeWheels = [wF, wB];
+
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.30, 1.15), mats.darkSteel);
+      frame.position.set(0, 0.44, 0);
+      const tank = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.24, 0.55), kMats.cloth);
+      tank.position.set(0, 0.64, 0.15);
+      const headLight = new THREE.Mesh(new THREE.SphereGeometry(0.10, 6, 5), weaponTier >= 6 ? mats.jetGlow : mats.goldBright);
+      headLight.position.set(0, 0.66, 0.66);
+      const handleBar = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.06, 0.06), mats.darkSteel);
+      handleBar.position.set(0, 0.78, 0.38);
+
+      const rider = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.46, 0.24), kMats.cloth);
+      rider.position.set(0, 0.90, -0.08);
+      rider.rotation.x = 0.35;
+      const helm = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 5), weaponTier >= 6 ? mats.plasmaCyan : mats.olive);
+      helm.position.set(0, 1.24, 0.04);
+      weaponPivot.position.set(0.22, 0.92, 0.12);
+      const gun = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 0.62), mats.darkSteel);
+      gun.position.z = 0.30;
+      weaponPivot.add(gun);
+
+      bodyRoot.add(frame, tank, headLight, handleBar, rider, helm, weaponPivot);
+      grp.userData.hpBar = createHpBar(1.0, 1.85);
       grp.add(grp.userData.hpBar);
     } else if (type === 'kavaleri') {
       const horseMat = isPlayer ? mats.horse : mats.horseEnemy;
@@ -813,6 +961,24 @@ KON.Models = (function () {
         bundle.visible = false;
         bundle.name = 'carryBundle';
         bodyRoot.add(bundle);
+      } else if ((type === 'tombak' || type === 'pemanah') && weaponTier >= 4) {
+        // Modern Tactical Rifleman / Sniper (Lv.4-6!)
+        const helm = new THREE.Mesh(new THREE.SphereGeometry(0.185, 6, 5), weaponTier >= 6 ? mats.darkSteel : mats.olive);
+        helm.position.set(0, 1.32, 0);
+        const visor = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.09, 0.14), weaponTier >= 6 ? mats.plasmaCyan : mats.glassBlue);
+        visor.position.set(0, 1.26, 0.12);
+        const vest = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.42, 0.28), weaponTier >= 5 ? mats.olive : kMats.cloth);
+        vest.position.set(0, 0.78, 0.04);
+        bodyRoot.add(helm, visor, vest);
+
+        const stock = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.10, 0.32), mats.teakDark);
+        stock.position.set(0, 0.02, 0.18);
+        const barrelLen = type === 'pemanah' ? 0.92 : 0.72;
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, barrelLen, 5), weaponTier >= 6 ? mats.plasmaCyan : mats.darkSteel);
+        barrel.rotation.x = Math.PI / 2;
+        barrel.position.set(0, 0.04, 0.42 + barrelLen * 0.3);
+        barrel.userData.isWeaponBlade = true;
+        weaponPivot.add(stock, barrel);
       } else if (type === 'tombak') {
         const band = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.042, 4, 8), trimMat);
         band.rotation.x = Math.PI / 2;
@@ -862,7 +1028,7 @@ KON.Models = (function () {
       grp.add(grp.userData.hpBar);
     }
 
-    const ringScale = (type === 'kapal_perang') ? 2.4 : (type === 'perahu_ikan' || type === 'pelontar') ? 1.85 : 1.0;
+    const ringScale = (type === 'kapal_perang') ? 2.4 : (type === 'perahu_ikan' || type === 'pelontar' || type === 'roket' || type === 'pesawat') ? 1.85 : 1.0;
     const teamRingGeo = new THREE.RingGeometry(0.34 * ringScale, 0.42 * ringScale, 20);
     teamRingGeo.rotateX(-Math.PI / 2);
     const teamRing = new THREE.Mesh(

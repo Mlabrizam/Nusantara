@@ -67,13 +67,20 @@ KON.Engine = (function () {
 
     camera = new THREE.PerspectiveCamera(42, w / h, 0.5, 280);
 
-    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    // Auto-detect budget mobile phones for silky-smooth FPS
+    if (typeof KON.LOW_GFX === 'undefined') {
+      const cores = navigator.hardwareConcurrency || 4;
+      const mem = navigator.deviceMemory || 4;
+      KON.LOW_GFX = cores <= 4 || mem <= 3 || window.innerWidth <= 768;
+    }
+
+    renderer = new THREE.WebGLRenderer({ antialias: !KON.LOW_GFX, powerPreference: 'high-performance' });
     renderer.setSize(w, h);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.setPixelRatio(KON.LOW_GFX ? 1.0 : Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.shadowMap.enabled = !KON.LOW_GFX;
+    renderer.shadowMap.type = THREE.BasicShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.1;
     container.appendChild(renderer.domElement);
 
     controls = new THREE.OrbitControls(camera, renderer.domElement);
@@ -599,7 +606,7 @@ KON.Engine = (function () {
   }
 
   function buildRainSystem() {
-    const count = 1200;
+    const count = KON.LOW_GFX ? 280 : 620;
     const positions = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       positions[i * 3] = (Math.random() - 0.5) * 108;
@@ -734,14 +741,22 @@ KON.Engine = (function () {
   }
 
   function spawnUnitMesh(u) {
-    const wTier = u.owner === S.data.playerFactionId ? S.data.factionTech.senjata : 1;
+    const wTier = S.getFactionTech(u.owner).senjata || 1;
     const mesh = M.createUnitMesh(u.type, u.owner, wTier);
-    const uy = u.isWater ? 0.04 : S.getHeightAt(u.x, u.z);
+    const uy = u.isAir ? 6.2 : (u.isWater ? 0.04 : S.getHeightAt(u.x, u.z));
     mesh.position.set(u.x, uy, u.z);
     mesh.userData.entityKind = 'unit';
     mesh.userData.entityId = u.id;
+    mesh.userData.tier = wTier;
     worldGroup.add(mesh);
     unitMeshes.set(u.id, mesh);
+  }
+
+  function rebuildUnitMesh(u) {
+    const old = unitMeshes.get(u.id);
+    if (old) { worldGroup.remove(old); unitMeshes.delete(u.id); }
+    spawnUnitMesh(u);
+    updateSelectionRings();
   }
 
   function invalidateUnitPaths() {
@@ -895,8 +910,8 @@ KON.Engine = (function () {
     const tech = C.TECHS[techId];
     if (!tech) return;
     const curLvl = S.data.factionTech[techId];
-    if (curLvl >= 3) {
-      if (onToast) onToast(tech.name + ' sudah maksimal!');
+    if (curLvl >= 6) {
+      if (onToast) onToast(tech.name + ' sudah maksimal (Lv.6)!');
       return;
     }
     const nextTier = tech.tiers[curLvl];
@@ -905,7 +920,7 @@ KON.Engine = (function () {
       return;
     }
     S.spend(nextTier.cost);
-    KON.Network.emit('tech_upgraded', { techId, level: nextTier.level, label: nextTier.label });
+    KON.Network.emit('tech_upgraded', { factionId: S.data.playerFactionId, techId, level: nextTier.level, label: nextTier.label });
     haptic(40);
     if (onUiSync) onUiSync();
   }
@@ -1016,8 +1031,9 @@ KON.Engine = (function () {
         S.updateFogOfWar();
         updateFogVisuals();
         FX.spawnCombatEffect('build_dust', { x: b.x, y: b.y + 0.2, z: b.z });
-        if (KON.Audio) KON.Audio.play('build');
-        if (onToast) onToast(C.BUILDINGS[b.type].name + ' didirikan!');
+        const isMine = (msg.playerId || S.data.playerFactionId) === S.data.playerFactionId;
+        if (isMine && KON.Audio) KON.Audio.play('build');
+        if (isMine && onToast) onToast(C.BUILDINGS[b.type].name + ' didirikan!');
         if (onUiSync) onUiSync();
       }
     });
@@ -1050,59 +1066,87 @@ KON.Engine = (function () {
         };
         u.path = [];
       }
-      if (pid === S.data.playerFactionId && KON.Audio) KON.Audio.play('select');
-      if (onToast) onToast(C.UNITS[u.type].name + ' siap bertugas!');
+      if (pid === S.data.playerFactionId) {
+        if (KON.Audio) KON.Audio.play('select');
+        if (onToast) onToast(C.getUnitDisplayName(u.type, u.tier) + ' siap bertugas!');
+      }
       if (onUiSync) onUiSync();
     });
 
     KON.Network.on('tech_upgraded', msg => {
-      const pid = S.data.playerFactionId;
-      S.data.factionTech[msg.techId] = msg.level;
+      const fid = msg.factionId || S.data.playerFactionId;
+      const isPlayer = fid === S.data.playerFactionId;
+      const ft = S.getFactionTech(fid);
+      ft[msg.techId] = msg.level;
+      if (isPlayer) S.data.factionTech[msg.techId] = msg.level;
+
       if (msg.techId === 'tembok') {
-        const mult = S.getWallHpMult();
+        const mult = S.getWallHpMult(fid);
         S.data.buildings.forEach(b => {
-          if (b.owner === pid && (b.type === 'tembok' || b.type === 'gerbang' || b.type === 'menara')) {
+          if (b.owner === fid && (b.type === 'tembok' || b.type === 'gerbang' || b.type === 'menara')) {
             b.level = msg.level;
             const ratio = b.hp / b.maxHp;
             b.maxHp = Math.round(C.BUILDINGS[b.type].hp * mult);
             b.hp = Math.round(b.maxHp * ratio);
             rebuildBuildingMesh(b);
-            FX.spawnCombatEffect('upgrade_aura', { x: b.x, y: b.y + 0.3, z: b.z });
+            if (isPlayer || S.isTileExplored(b.gx, b.gz)) {
+              FX.spawnCombatEffect('upgrade_aura', { x: b.x, y: b.y + 0.3, z: b.z });
+            }
           }
         });
       } else if (msg.techId === 'istana') {
-        const mult = S.getIstanaHpMult();
+        const mult = S.getIstanaHpMult(fid);
         S.data.buildings.forEach(b => {
-          if (b.owner === pid && (b.type === 'pendopo' || b.type === 'bale' || b.type === 'dermaga')) {
+          if (b.owner === fid && (b.type === 'pendopo' || b.type === 'bale' || b.type === 'dermaga')) {
             b.level = msg.level;
             const ratio = b.hp / b.maxHp;
             b.maxHp = Math.round(C.BUILDINGS[b.type].hp * mult);
             b.hp = Math.round(b.maxHp * ratio);
             rebuildBuildingMesh(b);
-            FX.spawnCombatEffect('upgrade_aura', { x: b.x, y: b.y + 0.3, z: b.z });
+            if (isPlayer || S.isTileExplored(b.gx, b.gz)) {
+              FX.spawnCombatEffect('upgrade_aura', { x: b.x, y: b.y + 0.3, z: b.z });
+            }
           }
         });
       } else if (msg.techId === 'senjata') {
-        const atkMult = S.getWeaponAtkMult();
-        const hpMult = S.getUnitHpMult();
+        const atkMult = S.getWeaponAtkMult(fid);
+        const hpMult = S.getUnitHpMult(fid);
         S.data.units.forEach(u => {
-          if (u.owner === pid) {
+          if (u.owner === fid) {
             const def = C.UNITS[u.type];
             const ratio = u.hp / u.maxHp;
-            u.attack = Math.round(def.attack * atkMult);
-            u.maxHp = Math.round(def.hp * hpMult);
-            u.hp = Math.min(u.maxHp, Math.round(u.maxHp * Math.max(ratio, 0.75)));
-            const m = unitMeshes.get(u.id);
-            if (m) M.updateUnitWeaponTier(m, msg.level);
-            FX.spawnCombatEffect('upgrade_aura', { x: u.x, y: S.getHeightAt(u.x, u.z) + 0.2, z: u.z });
+            const baseHp = isPlayer ? def.hp : (def.enemyHp || def.hp);
+            const baseAtk = isPlayer ? def.attack : (def.enemyAttack || def.attack);
+            u.attack = Math.round(baseAtk * atkMult);
+            u.maxHp = Math.round(baseHp * hpMult);
+            u.hp = Math.min(u.maxHp, Math.round(u.maxHp * Math.max(ratio, 0.78)));
+            u.tier = msg.level;
+            if (u.type === 'tombak' && msg.level >= 4) u.range = 7.8;
+            else if (u.type === 'pemanah' && msg.level >= 4) u.range = 11.4;
+            else if (u.type === 'pelontar' && msg.level >= 4) { u.range = msg.level >= 5 ? 16.5 : 14.8; if (msg.level >= 5) u.splashRadius = 3.5; }
+            if (u.type === 'kavaleri' && msg.level >= 5) u.speed = 5.95;
+
+            // Transform soldier/vehicle 3D mesh dynamically (horse->motor, cannon->tank, spear->rifle!)
+            rebuildUnitMesh(u);
+            if (isPlayer) {
+              FX.spawnCombatEffect('upgrade_aura', { x: u.x, y: S.getHeightAt(u.x, u.z) + 0.2, z: u.z });
+            }
           }
         });
       }
-      if (KON.Audio) KON.Audio.play('build');
-      if (msg.techId === 'istana' && msg.level === 2) {
-        if (onToast) onToast('Era Kadipaten! Tank Pelontar terbuka di Barak!');
-      } else if (onToast) {
-        onToast('Upgrade selesai: ' + C.TECHS[msg.techId].name + ' Lv.' + msg.level);
+      if (isPlayer) {
+        if (KON.Audio) KON.Audio.play('build');
+        if (onToast) {
+          if (msg.techId === 'istana' && msg.level === 2) onToast('Kadipaten! Pelontar Batu terbuka di Barak!');
+          else if (msg.techId === 'istana' && msg.level === 5) onToast('Era Modern! Pesawat Pengebom terbuka di Barak!');
+          else if (msg.techId === 'istana' && msg.level === 6) onToast('Era Futuristik! Peluncur Roket terbuka di Barak!');
+          else if (msg.techId === 'senjata' && msg.level === 4) onToast('Upgrade Lv.4! Prajurit bersenapan & Meriam!');
+          else if (msg.techId === 'senjata' && msg.level === 5) onToast('Upgrade Lv.5! Kuda jadi Motor & Meriam jadi Tank!');
+          else if (msg.techId === 'senjata' && msg.level === 6) onToast('Upgrade Lv.6! Senjata Roket & Plasma aktif!');
+          else onToast('Upgrade selesai: ' + C.TECHS[msg.techId].name + ' Lv.' + msg.level);
+        }
+      } else if (msg.level >= 3 && onToast) {
+        onToast(`${C.KINGDOMS[fid].name} naik ke ${C.TECHS[msg.techId].name} Lv.${msg.level}!`);
       }
       if (onUiSync) onUiSync();
     });
@@ -1602,36 +1646,90 @@ KON.Engine = (function () {
   function stepAIKingdoms(dt) {
     aiTickTimer -= dt;
     if (aiTickTimer > 0) return;
-    aiTickTimer = 6.0;
+    aiTickTimer = 5.5;
 
     S.data.activeKingdomIds.forEach(kid => {
       const f = S.data.factions[kid];
       if (!f || f.isPlayer || f.defeated) return;
+      const ft = f.tech;
+      const fr = f.resources;
+
+      // Passive economy trickle alongside real worker harvesting so AI stays competitive
+      fr.wood += 14 + ft.istana * 4;
+      fr.food += 12 + ft.istana * 4;
+      fr.gold += 14 + ft.istana * 5;
+
       const aliveUnits = S.data.units.filter(u => u.owner === kid && u.hp > 0);
+      const workers = aliveUnits.filter(u => u.type === 'pekerja');
+      const combatUnits = aliveUnits.filter(u => u.type !== 'pekerja' && u.type !== 'perahu_ikan');
+      const pendopo = S.data.buildings.find(b => b.owner === kid && b.type === 'pendopo' && b.hp > 0);
       const barak = S.data.buildings.find(b => b.owner === kid && b.type === 'barak' && b.hp > 0);
 
-      // Slowly train defenders/raiders if under soft cap (keep mobile FPS fast)
-      if (barak && aliveUnits.length < 8) {
-        const pool = S.data.waveCount >= 2 ? ['tombak', 'pemanah', 'kavaleri'] : ['tombak', 'pemanah'];
-        const ut = pool[Math.floor(Math.random() * pool.length)];
+      // Keep idle AI workers gathering wood/food/gold
+      workers.forEach(w => {
+        if (w.task === 'idle' || !w.resourceTile) assignNearestResource(w);
+      });
+
+      // Train replacement workers up to 4
+      if (pendopo && workers.length < 4 && fr.food >= 40) {
+        fr.food -= 40;
         const ang = Math.random() * Math.PI * 2;
-        const u = S.addUnit(ut, barak.x + Math.cos(ang) * 2.8, barak.z + Math.sin(ang) * 2.8, kid);
+        const u = S.addUnit('pekerja', pendopo.x + Math.cos(ang) * 2.8, pendopo.z + Math.sin(ang) * 2.8, kid);
         spawnUnitMesh(u);
+        assignNearestResource(u);
+      }
+
+      // Rival AI upgrades its own Era, Weapons/Vehicles, and Walls up to Lv.6!
+      f.aiUpgradeTimer -= 5.5;
+      if (f.aiUpgradeTimer <= 0) {
+        f.aiUpgradeTimer = 14 + Math.random() * 8;
+        const priority = ['senjata', 'istana', 'tembok'];
+        for (let pi = 0; pi < priority.length; pi++) {
+          const tid = priority[pi];
+          const curLv = ft[tid];
+          if (curLv >= 6) continue;
+          const next = C.TECHS[tid].tiers[curLv];
+          if (next && fr.wood >= (next.cost.wood || 0) && fr.food >= (next.cost.food || 0) && fr.gold >= (next.cost.gold || 0)) {
+            fr.wood -= (next.cost.wood || 0);
+            fr.food -= (next.cost.food || 0);
+            fr.gold -= (next.cost.gold || 0);
+            KON.Network.emit('tech_upgraded', { factionId: kid, techId: tid, level: next.level, label: next.label });
+            break;
+          }
+        }
+      }
+
+      // Train evolving army up to soft cap (lightweight for mobile FPS)
+      if (barak && combatUnits.length < 7) {
+        const pool = ['tombak', 'pemanah', 'kavaleri'];
+        if (ft.istana >= 2) pool.push('pelontar');
+        if (ft.istana >= 5) pool.push('pesawat');
+        if (ft.istana >= 6) pool.push('roket');
+        const ut = pool[Math.floor(Math.random() * pool.length)];
+        const uCost = C.UNITS[ut].cost;
+        if (fr.wood >= (uCost.wood || 0) && fr.food >= (uCost.food || 0) && fr.gold >= (uCost.gold || 0)) {
+          fr.wood -= (uCost.wood || 0);
+          fr.food -= (uCost.food || 0);
+          fr.gold -= (uCost.gold || 0);
+          const ang = Math.random() * Math.PI * 2;
+          const u = S.addUnit(ut, barak.x + Math.cos(ang) * 2.8, barak.z + Math.sin(ang) * 2.8, kid);
+          spawnUnitMesh(u);
+        }
       }
 
       // Periodically send attack squad toward nearest hostile kingdom (player OR rival AI!)
-      f.aiAttackTimer -= 6.0;
+      f.aiAttackTimer -= 5.5;
       if (f.aiAttackTimer <= 0) {
-        f.aiAttackTimer = 34 + Math.random() * 14;
+        f.aiAttackTimer = 32 + Math.random() * 14;
         const targets = S.data.buildings.filter(b => b.hp > 0 && S.isHostile(b.owner, kid));
-        if (targets.length > 0 && aliveUnits.length >= 3) {
+        if (targets.length > 0 && combatUnits.length >= 3) {
           let chosen = targets[0];
           let minD = Infinity;
           targets.forEach(tb => {
             const d = Math.hypot(tb.x - (barak ? barak.x : 0), tb.z - (barak ? barak.z : 0));
             if (d < minD) { minD = d; chosen = tb; }
           });
-          aliveUnits.slice(0, Math.min(4, aliveUnits.length)).forEach(u => {
+          combatUnits.slice(0, Math.min(4, combatUnits.length)).forEach(u => {
             u.task = 'attack';
             u.targetId = chosen.id;
             u.path = [];
@@ -1721,8 +1819,10 @@ KON.Engine = (function () {
         continue;
       }
 
-      // Land worker gather & return loop (smart A* around walls!)
-      if (u.type === 'pekerja' && u.owner === pid && (u.task === 'gather' || u.task === 'return')) {
+      // Land worker gather & return loop for ALL kingdoms (smart A* around walls!)
+      if (u.type === 'pekerja' && (u.task === 'gather' || u.task === 'return')) {
+        const ownerPendopo = S.data.buildings.find(b => b.owner === u.owner && b.type === 'pendopo' && b.hp > 0);
+        const ownerRes = S.getFactionRes(u.owner);
         if (u.task === 'gather' && u.resourceTile) {
           const wp = C.gridToWorld(u.resourceTile.gx, u.resourceTile.gz);
           if (Math.hypot(wp.x - u.x, wp.z - u.z) > 2.0) {
@@ -1731,19 +1831,19 @@ KON.Engine = (function () {
             const prevStep = Math.floor(u.gatherTimer / 0.55);
             u.gatherTimer += dt;
             u.rotY = Math.atan2(wp.x - u.x, wp.z - u.z);
-            if (Math.floor(u.gatherTimer / 0.55) > prevStep && KON.Audio) {
+            if (u.owner === pid && Math.floor(u.gatherTimer / 0.55) > prevStep && KON.Audio) {
               KON.Audio.playSpatial('chop', wp.x, wp.z, controls.target, 18);
             }
             if (u.gatherTimer >= 1.5) {
               u.gatherTimer = 0; u.carryType = u.resourceTile.kind; u.carryAmount = u.gatherRate; u.task = 'return'; u.path = [];
-              FX.spawnCombatEffect('dust', { x: wp.x, y: S.getHeightAt(wp.x, wp.z) + 0.3, z: wp.z });
+              if (u.owner === pid) FX.spawnCombatEffect('dust', { x: wp.x, y: S.getHeightAt(wp.x, wp.z) + 0.3, z: wp.z });
             }
           }
-        } else if (u.task === 'return' && pendopo) {
-          if (Math.hypot(pendopo.x - u.x, pendopo.z - u.z) > 3.2) {
-            moveTowards(u, pendopo.x, pendopo.z, dt);
+        } else if (u.task === 'return' && ownerPendopo) {
+          if (Math.hypot(ownerPendopo.x - u.x, ownerPendopo.z - u.z) > 3.2) {
+            moveTowards(u, ownerPendopo.x, ownerPendopo.z, dt);
           } else {
-            S.data.resources[u.carryType] += u.carryAmount;
+            ownerRes[u.carryType] = (ownerRes[u.carryType] || 0) + u.carryAmount;
             u.carryAmount = 0; u.carryType = null; u.task = 'gather'; u.path = [];
           }
         }
@@ -1758,7 +1858,7 @@ KON.Engine = (function () {
         if (!target) u.targetId = null;
       }
       if (!target && u.task !== 'move' && u.type !== 'perahu_ikan') {
-        const aggro = u.type === 'pekerja' ? 0 : (u.isShipCombat ? 15.0 : u.isSiege ? 14.5 : 12.0);
+        const aggro = u.type === 'pekerja' ? 0 : (u.isAir ? 17.5 : u.isRocket ? 19.5 : u.isShipCombat ? 15.0 : u.isSiege ? 15.5 : 12.5);
         if (aggro > 0) target = findNearestEnemy(u.x, u.z, u.owner, aggro);
       }
 
@@ -1771,14 +1871,31 @@ KON.Engine = (function () {
           u.rotY = Math.atan2(target.x - u.x, target.z - u.z);
           if (u.attackCd <= 0) {
             u.attackCd = u.cooldown;
-            const sy = u.isWater ? 1.0 : S.getHeightAt(u.x, u.z) + 1.25;
-            const ty = target.footprint ? S.getHeightAt(target.x, target.z) + 0.5 : (target.isWater ? 0.5 : S.getHeightAt(target.x, target.z) + 0.75);
-            if (u.isSiege || u.isShipCombat) {
+            const uTier = u.tier || S.getFactionTech(u.owner).senjata || 1;
+            const sy = u.isAir ? 6.0 : (u.isWater ? 1.0 : S.getHeightAt(u.x, u.z) + 1.25);
+            const ty = target.footprint ? S.getHeightAt(target.x, target.z) + 0.5 : (target.isAir ? 6.0 : target.isWater ? 0.5 : S.getHeightAt(target.x, target.z) + 0.75);
+            if (u.isAir) {
+              applyDamage(target, u.attack, u.owner);
+              if (u.splashRadius > 0) dealSplashDamage(target.x, target.z, u.owner, u.splashRadius, u.attack);
+              FX.spawnCombatEffect('bomb', { x: u.x, y: sy, z: u.z }, { x: target.x, y: ty, z: target.z });
+              if (KON.Audio) KON.Audio.playSpatial('cannon', target.x, target.z, controls.target, 38);
+            } else if (u.isRocket) {
+              u.animPhase = 'strike'; u.animTimer = 0;
+              applyDamage(target, u.attack, u.owner);
+              if (u.splashRadius > 0) dealSplashDamage(target.x, target.z, u.owner, u.splashRadius, u.attack);
+              FX.spawnCombatEffect('rocket', { x: u.x, y: sy + 0.6, z: u.z }, { x: target.x, y: ty, z: target.z });
+              if (KON.Audio) KON.Audio.playSpatial('cannon', u.x, u.z, controls.target, 42);
+            } else if (u.isSiege || u.isShipCombat) {
               u.animPhase = 'strike'; u.animTimer = 0;
               applyDamage(target, u.attack, u.owner);
               if (u.splashRadius > 0) dealSplashDamage(target.x, target.z, u.owner, u.splashRadius, u.attack);
               FX.spawnCombatEffect('boulder', { x: u.x, y: sy + 0.3, z: u.z }, { x: target.x, y: ty, z: target.z });
               if (KON.Audio) KON.Audio.playSpatial('cannon', u.x, u.z, controls.target, 36);
+            } else if (uTier >= 4 && (u.type === 'tombak' || u.type === 'pemanah')) {
+              u.animPhase = 'strike'; u.animTimer = 0;
+              applyDamage(target, u.attack, u.owner);
+              FX.spawnCombatEffect('bullet', { x: u.x, y: sy, z: u.z }, { x: target.x, y: ty, z: target.z });
+              if (KON.Audio) KON.Audio.playSpatial('cannon', u.x, u.z, controls.target, 22);
             } else if (u.type === 'pemanah') {
               u.animPhase = 'strike'; u.animTimer = 0;
               applyDamage(target, u.attack, u.owner);
@@ -1802,12 +1919,13 @@ KON.Engine = (function () {
       }
     }
 
-    // Soft separation (same domain only)
+    // Soft separation (same domain only, skip air units!)
     for (let i = 0; i < S.data.units.length; i++) {
       const a = S.data.units[i];
+      if (a.isAir) continue;
       for (let j = i + 1; j < S.data.units.length; j++) {
         const b = S.data.units[j];
-        if (a.isWater !== b.isWater) continue;
+        if (b.isAir || a.isWater !== b.isWater) continue;
         const dx = b.x - a.x, dz = b.z - a.z;
         const d = Math.hypot(dx, dz);
         const minD = a.isWater ? 2.1 : (a.isSiege || b.isSiege ? 1.55 : 0.95);
@@ -1926,12 +2044,26 @@ KON.Engine = (function () {
   }
 
   function moveTowards(u, tx, tz, dt) {
+    // Airplanes fly directly over walls, hills, and rivers!
+    if (u.isAir) {
+      const dx = tx - u.x, dz = tz - u.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.1) return;
+      const step = Math.min(dist, u.speed * dt);
+      u.x += (dx / dist) * step;
+      u.z += (dz / dist) * step;
+      u.rotY = Math.atan2(dx, dz);
+      u.walkPhase += dt * 4;
+      u._movingFrame = performance.now();
+      return;
+    }
+
     // Recompute A* path around walls/buildings/rivers when goal changes or path is empty!
     const tKey = `${Math.round(tx / 2)},${Math.round(tz / 2)}`;
     if (!u.path || u.path.length === 0 || u.pathTargetKey !== tKey) {
       const directDist = Math.hypot(tx - u.x, tz - u.z);
       if (directDist > 2.2) {
-        u.path = KON.Path.findPath(u, tx, tz, 480);
+        u.path = KON.Path.findPath(u, tx, tz, KON.LOW_GFX ? 360 : 480);
         u.pathTargetKey = tKey;
       }
     }
@@ -2005,9 +2137,12 @@ KON.Engine = (function () {
       const m = unitMeshes.get(u.id);
       if (!m || !m.visible) return;
       const isMoving = u._movingFrame && (nowMs - u._movingFrame < 120);
-      const baseY = u.isWater ? 0.04 + Math.sin(nowSec * 2.2 + u.walkPhase * 0.4) * 0.045 : S.getHeightAt(u.x, u.z);
+      const baseY = u.isAir
+        ? 6.2 + Math.sin(nowSec * 2.5 + u.walkPhase * 0.5) * 0.35
+        : (u.isWater ? 0.04 + Math.sin(nowSec * 2.2 + u.walkPhase * 0.4) * 0.045 : S.getHeightAt(u.x, u.z));
       m.position.set(u.x, baseY, u.z);
-      if (u.isWater) m.rotation.z = Math.sin(nowSec * 1.6 + u.walkPhase * 0.3) * 0.035;
+      if (u.isAir) m.rotation.z = Math.sin(nowSec * 2.0 + u.walkPhase) * 0.08;
+      else if (u.isWater) m.rotation.z = Math.sin(nowSec * 1.6 + u.walkPhase * 0.3) * 0.035;
       m.rotation.y = u.rotY;
 
       const human = m.userData.humanParts;
@@ -2264,12 +2399,10 @@ KON.Engine = (function () {
     buildFogOfWarOverlay();
     S.data.buildings.forEach(b => spawnBuildingMesh(b));
     S.data.units.forEach(u => spawnUnitMesh(u));
-    // Auto-assign starter workers & fishing boat
+    // Auto-assign starter workers & fishing boats for ALL kingdoms!
     S.data.units.forEach(u => {
-      if (u.owner === S.data.playerFactionId) {
-        if (u.type === 'pekerja') assignNearestResource(u);
-        if (u.type === 'perahu_ikan') assignNearestFishSpot(u);
-      }
+      if (u.type === 'pekerja') assignNearestResource(u);
+      if (u.type === 'perahu_ikan') assignNearestFishSpot(u);
     });
     applyEnvironment();
     focusCameraOnKingdom(S.data.playerFactionId);
@@ -2323,11 +2456,24 @@ KON.Engine = (function () {
     if (onUiSync) onUiSync();
   }
 
+  function setLowGfx(flag) {
+    KON.LOW_GFX = !!flag;
+    if (renderer) {
+      renderer.setPixelRatio(KON.LOW_GFX ? 1.0 : Math.min(window.devicePixelRatio || 1, 1.5));
+      renderer.shadowMap.enabled = !KON.LOW_GFX;
+      renderer.shadowMap.needsUpdate = true;
+    }
+    if (sunLight) {
+      sunLight.castShadow = !KON.LOW_GFX;
+    }
+  }
+
   return {
     init,
     startMatch,
     restartGame: () => startMatch({ playerFactionId: S.data.playerFactionId, kingdomCount: S.data.kingdomCount }),
     isUnderAttack: () => isUnderAttack,
+    setLowGfx,
     setBuildMode,
     rotateBuild,
     confirmBuild,

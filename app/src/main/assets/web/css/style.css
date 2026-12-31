@@ -488,16 +488,20 @@ body.mode-rain .atmosphere-overlay {
 
 .sel-train-btn .sel-lock-dot {
   position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 13px;
-  height: 13px;
+  top: 2px;
+  right: 2px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 2px;
   border-radius: 50%;
-  background: rgba(155, 42, 32, 0.88);
+  background: rgba(155, 42, 32, 0.92);
   color: #FFE6BD;
+  font-size: 8.5px;
+  font-weight: 800;
+  line-height: 1;
   display: grid;
   place-items: center;
-  border: 1px solid rgba(255, 224, 170, 0.45);
+  border: 1px solid rgba(255, 224, 170, 0.52);
 }
 
 .sel-train-btn .sel-lock-dot svg {
@@ -995,6 +999,30 @@ body.mode-rain .atmosphere-overlay {
   gap: 8px;
   font-size: 12px;
   font-weight: 700;
+}
+
+.setup-gfx-row {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 7px;
+}
+
+.setup-gfx-row .count-pill {
+  font-size: 11.5px;
+  min-height: 36px;
+}
+
+.prosp-pill {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 800;
+  color: #FFE49A;
+  background: rgba(212, 168, 62, 0.22);
+  border: 1px solid rgba(245, 208, 99, 0.45);
+  vertical-align: middle;
 }
 
 .alliance-info small {

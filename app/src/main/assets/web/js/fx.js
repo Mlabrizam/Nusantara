@@ -21,11 +21,13 @@ KON.FX = (function () {
   const particlePool = [];
   const ringPool = [];
 
-  const ARROW_COUNT = 48;
+  const tmpVec = new THREE.Vector3();
+  const tmpDir = new THREE.Vector3();
+  const ARROW_COUNT = 36;
   const BOULDER_COUNT = 16;
-  const SLASH_COUNT = 24;
-  const PARTICLE_COUNT = 220;
-  const RING_COUNT = 20;
+  const SLASH_COUNT = 18;
+  const PARTICLE_COUNT = 110;
+  const RING_COUNT = 16;
 
   function init(targetScene) {
     scene = targetScene;
@@ -263,31 +265,71 @@ KON.FX = (function () {
           return;
         }
       }
-    } else if (type === 'boulder') {
+    } else if (type === 'boulder' || type === 'rocket' || type === 'bomb') {
       for (let i = 0; i < boulderPool.length; i++) {
         const b = boulderPool[i];
         if (!b.active) {
           b.active = true;
+          b.kind = type;
           b.t = 0;
           b.smokeTimer = 0;
-          b.start.set(s.x, s.y !== undefined ? s.y : 1.6, s.z);
+          b.start.set(s.x, s.y !== undefined ? s.y : (type === 'bomb' ? 6.0 : 1.6), s.z);
           b.end.set(e.x, e.y !== undefined ? e.y : 0.4, e.z);
           b.curPos.copy(b.start);
           const dist = b.start.distanceTo(b.end);
-          b.duration = Math.max(0.45, Math.min(0.95, dist * 0.068));
-          b.arcHeight = Math.max(2.6, Math.min(6.4, dist * 0.42));
+          if (type === 'bomb') {
+            b.duration = 0.52;
+            b.arcHeight = 0.2;
+          } else if (type === 'rocket') {
+            b.duration = Math.max(0.38, Math.min(0.85, dist * 0.048));
+            b.arcHeight = Math.max(2.0, Math.min(5.2, dist * 0.28));
+          } else {
+            b.duration = Math.max(0.45, Math.min(0.95, dist * 0.068));
+            b.arcHeight = Math.max(2.6, Math.min(6.4, dist * 0.42));
+          }
+          b.mesh.scale.setScalar(type === 'rocket' ? 1.15 : type === 'bomb' ? 0.9 : 1.0);
           b.mesh.position.copy(b.start);
           b.mesh.visible = true;
-          spawnParticles(b.start, 8, 0xFF9C38, 2.2, 4.0, 1.0);
+          spawnParticles(b.start, type === 'rocket' ? 6 : 4, type === 'rocket' ? 0x62E6FF : 0xFF9C38, 2.0, 4.0, 0.9);
+          return;
+        }
+      }
+    } else if (type === 'bullet') {
+      for (let i = 0; i < arrowPool.length; i++) {
+        const a = arrowPool[i];
+        if (!a.active) {
+          a.active = true;
+          a.stuck = false;
+          a.t = 0;
+          a.stuckTimer = 0;
+          a.start.set(s.x, s.y !== undefined ? s.y : 1.25, s.z);
+          a.end.set(e.x, e.y !== undefined ? e.y : 0.75, e.z);
+          a.prevPos.copy(a.start);
+          a.curPos.copy(a.start);
+          const dist = a.start.distanceTo(a.end);
+          a.duration = Math.max(0.10, Math.min(0.24, dist * 0.018));
+          a.arcHeight = 0.08;
+          a.mesh.position.copy(a.start);
+          a.mesh.visible = false; // tracer line only for crisp gunfire
+          a.trail.visible = true;
+          a.trail.material.color.setHex(0xFFF3A8);
+          a.trail.material.opacity = 0.95;
+          spawnParticles(s, 3, 0xFFE388, 1.8, 2.0, 0.65);
           return;
         }
       }
     } else if (type === 'explosion') {
-      spawnRing(s, 0xFF8C32, 4.8, 0.48);
-      spawnParticles(s, 14, 0xFFAA42, 4.2, 7.5, 1.25);
-      spawnParticles(s, 10, 0x57483C, 3.0, 8.8, 1.45);
-      triggerFlash(s, 0xFF9F38, 6.2);
-      addShake(0.28);
+      spawnRing(s, 0xFF8C32, 4.6, 0.45);
+      spawnParticles(s, KON.LOW_GFX ? 6 : 11, 0xFFAA42, 4.2, 7.5, 1.2);
+      spawnParticles(s, KON.LOW_GFX ? 4 : 7, 0x57483C, 3.0, 8.8, 1.4);
+      triggerFlash(s, 0xFF9F38, 5.8);
+      addShake(0.26);
+    } else if (type === 'rocket_explosion') {
+      spawnRing(s, 0x62E6FF, 6.2, 0.56);
+      spawnParticles(s, KON.LOW_GFX ? 8 : 14, 0xFF9F38, 5.0, 7.2, 1.4);
+      spawnParticles(s, KON.LOW_GFX ? 5 : 9, 0x7CEBFF, 4.2, 4.5, 1.25);
+      triggerFlash(s, 0x8CEAFF, 7.0);
+      addShake(0.36);
     } else if (type === 'slash') {
       for (let i = 0; i < slashPool.length; i++) {
         const sl = slashPool[i];
@@ -371,8 +413,8 @@ KON.FX = (function () {
         a.curPos.y += 4 * a.arcHeight * u * (1 - u);
         a.mesh.position.copy(a.curPos);
         if (u > 0.01) {
-          const dir = new THREE.Vector3().subVectors(a.curPos, a.prevPos);
-          if (dir.lengthSq() > 0.00001) a.mesh.lookAt(a.curPos.clone().add(dir));
+          tmpDir.subVectors(a.curPos, a.prevPos);
+          if (tmpDir.lengthSq() > 0.00001) a.mesh.lookAt(tmpVec.addVectors(a.curPos, tmpDir));
         }
         const posAttr = a.trail.geometry.attributes.position;
         posAttr.setXYZ(0, a.prevPos.x, a.prevPos.y, a.prevPos.z);
@@ -381,9 +423,9 @@ KON.FX = (function () {
 
         if (u >= 1) {
           a.stuck = true;
-          a.stuckTimer = 1.6;
+          a.stuckTimer = a.mesh.visible ? 1.4 : 0.04;
           a.trail.visible = false;
-          spawnParticles(a.end, 5, isRain ? 0xA8D4FF : 0xB89B72, 1.6, 8.5, 0.72);
+          spawnParticles(a.end, 3, isRain ? 0xA8D4FF : 0xB89B72, 1.6, 8.5, 0.72);
         }
       } else {
         a.stuckTimer -= dt;
@@ -391,11 +433,12 @@ KON.FX = (function () {
           a.active = false;
           a.mesh.visible = false;
           a.trail.visible = false;
+          a.trail.material.color.setHex(0xFFE4B5);
         }
       }
     }
 
-    // Boulders / Cannonballs
+    // Boulders / Cannonballs / Bombs / Rockets
     for (let i = 0; i < boulderPool.length; i++) {
       const b = boulderPool[i];
       if (!b.active) continue;
@@ -408,13 +451,13 @@ KON.FX = (function () {
       b.mesh.rotation.y += dt * 5;
       b.smokeTimer -= dt;
       if (b.smokeTimer <= 0) {
-        b.smokeTimer = 0.055;
-        spawnParticles(b.curPos, 2, 0xFFAE42, 0.7, 1.2, 0.65);
+        b.smokeTimer = KON.LOW_GFX ? 0.11 : 0.065;
+        spawnParticles(b.curPos, 1, b.kind === 'rocket' ? 0xDCEFFF : 0xFFAE42, 0.6, 1.0, 0.62);
       }
       if (u >= 1) {
         b.active = false;
         b.mesh.visible = false;
-        spawnCombatEffect('explosion', b.end);
+        spawnCombatEffect(b.kind === 'rocket' ? 'rocket_explosion' : 'explosion', b.end);
       }
     }
 

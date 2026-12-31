@@ -387,13 +387,44 @@ KON.State = (function () {
     return { used, cap };
   }
 
-  function getWeaponAtkMult() { return C.TECHS.senjata.tiers[data.factionTech.senjata - 1].atkMult; }
-  function getUnitHpMult() { return C.TECHS.senjata.tiers[data.factionTech.senjata - 1].hpMult || 1.0; }
-  function getPlayerArmor() {
-    return Math.min(0.58, 0.28 + (data.factionTech.istana - 1) * 0.10 + (data.factionTech.senjata - 1) * 0.08);
+  function getFactionTech(owner) {
+    const f = data.factions[owner || data.playerFactionId];
+    return (f && f.tech) ? f.tech : data.factionTech;
   }
-  function getWallHpMult() { return C.TECHS.tembok.tiers[data.factionTech.tembok - 1].hpMult; }
-  function getIstanaHpMult() { return C.TECHS.istana.tiers[data.factionTech.istana - 1].hpMult; }
+
+  function getFactionRes(owner) {
+    const f = data.factions[owner || data.playerFactionId];
+    return (f && f.resources) ? f.resources : data.resources;
+  }
+
+  function getProsperity(owner) {
+    const r = getFactionRes(owner);
+    const t = getFactionTech(owner);
+    const bCount = data.buildings.filter(b => b.owner === owner && b.hp > 0).length;
+    const uCount = data.units.filter(u => u.owner === owner && u.hp > 0).length;
+    return Math.round((t.istana + t.senjata + t.tembok) * 180 + bCount * 65 + uCount * 28 + (r.wood + r.food + r.gold) * 0.25);
+  }
+
+  function getWeaponAtkMult(owner) {
+    const lv = getFactionTech(owner).senjata;
+    return C.TECHS.senjata.tiers[Math.min(5, Math.max(0, lv - 1))].atkMult;
+  }
+  function getUnitHpMult(owner) {
+    const lv = getFactionTech(owner).senjata;
+    return C.TECHS.senjata.tiers[Math.min(5, Math.max(0, lv - 1))].hpMult || 1.0;
+  }
+  function getPlayerArmor(owner) {
+    const t = getFactionTech(owner);
+    return Math.min(0.68, 0.24 + (t.istana - 1) * 0.08 + (t.senjata - 1) * 0.06);
+  }
+  function getWallHpMult(owner) {
+    const lv = getFactionTech(owner).tembok;
+    return C.TECHS.tembok.tiers[Math.min(5, Math.max(0, lv - 1))].hpMult;
+  }
+  function getIstanaHpMult(owner) {
+    const lv = getFactionTech(owner).istana;
+    return C.TECHS.istana.tiers[Math.min(5, Math.max(0, lv - 1))].hpMult;
+  }
 
   function isUnitUnlocked(unitType) {
     const def = C.UNITS[unitType];
@@ -439,13 +470,13 @@ KON.State = (function () {
     const baseCenter = C.gridToWorld(gx, gz);
     const wx = baseCenter.x + (fp - 1) * C.TILE_SIZE * 0.5;
     const wz = baseCenter.z + (fp - 1) * C.TILE_SIZE * 0.5;
-    const isPlayer = owner === data.playerFactionId;
+    const ft = getFactionTech(owner);
     let hpMult = 1;
-    if (isPlayer) {
-      if (type === 'tembok' || type === 'gerbang' || type === 'menara') hpMult = getWallHpMult();
-      if (type === 'pendopo' || type === 'bale') hpMult = getIstanaHpMult();
-    }
+    if (type === 'tembok' || type === 'gerbang' || type === 'menara') hpMult = getWallHpMult(owner);
+    if (type === 'pendopo' || type === 'bale' || type === 'dermaga') hpMult = getIstanaHpMult(owner);
     const maxHp = Math.round(def.hp * hpMult);
+    const bLvl = (type === 'tembok' || type === 'gerbang' || type === 'menara') ? ft.tembok :
+      (type === 'pendopo' || type === 'bale' || type === 'dermaga') ? ft.istana : ft.senjata;
     const b = {
       id: genId('b'),
       type,
@@ -459,7 +490,7 @@ KON.State = (function () {
       y: getHeightAt(wx, wz),
       hp: maxHp,
       maxHp,
-      level: isPlayer ? getBuildingTier(type) : 1,
+      level: bLvl,
       attackCd: 0
     };
     data.buildings.push(b);
@@ -475,11 +506,20 @@ KON.State = (function () {
   function addUnit(type, x, z, owner) {
     const def = C.UNITS[type];
     const isPlayer = owner === data.playerFactionId;
-    const atkMult = isPlayer ? getWeaponAtkMult() : 1.0;
-    const hpMult = isPlayer ? getUnitHpMult() : 1.0;
+    const ft = getFactionTech(owner);
+    const atkMult = getWeaponAtkMult(owner);
+    const hpMult = getUnitHpMult(owner);
     const baseHp = isPlayer ? def.hp : (def.enemyHp || def.hp);
     const baseAtk = isPlayer ? def.attack : (def.enemyAttack || def.attack);
     const maxHp = Math.round(baseHp * hpMult);
+
+    // Evolved weapon range & speed (Lv.4 Senapan/Meriam, Lv.5 Motor/Tank/Pesawat, Lv.6 Roket)
+    let effRange = def.range;
+    let effSpeed = def.speed;
+    if (type === 'tombak' && ft.senjata >= 4) effRange = 7.8;
+    else if (type === 'pemanah' && ft.senjata >= 4) effRange = 11.4;
+    else if (type === 'pelontar' && ft.senjata >= 4) effRange = ft.senjata >= 5 ? 16.5 : 14.8;
+    if (type === 'kavaleri' && ft.senjata >= 5) effSpeed = 5.95;
 
     const u = {
       id: genId('u'),
@@ -487,18 +527,21 @@ KON.State = (function () {
       owner,
       x,
       z,
-      y: def.isWater ? 0.04 : getHeightAt(x, z),
+      y: def.isAir ? 6.2 : (def.isWater ? 0.04 : getHeightAt(x, z)),
       rotY: 0,
       hp: maxHp,
       maxHp,
       attack: Math.round(baseAtk * atkMult),
-      range: def.range,
-      speed: def.speed,
+      range: effRange,
+      speed: effSpeed,
       cooldown: def.cooldown,
-      splashRadius: def.splashRadius || 0,
+      splashRadius: def.splashRadius || (type === 'pelontar' && ft.senjata >= 5 ? 3.5 : 0),
       isWater: !!def.isWater,
+      isAir: !!def.isAir,
+      isRocket: !!def.isRocket,
       isSiege: !!def.isSiege,
       isShipCombat: !!def.isShipCombat,
+      tier: ft.senjata,
       gatherRate: def.gatherRate || 14,
       attackCd: 0,
       task: 'idle',
@@ -602,8 +645,14 @@ KON.State = (function () {
       const wwp = C.gridToWorld(riverCenterX(warZ), warZ);
       addUnit('kapal_perang', wwp.x, wwp.z, kid);
     } else {
-      // AI Kingdom Outpost with defensive guards
+      // Rival AI Kingdom with workers, economy, and guards so they compete & upgrade!
       addBuilding('bale', gx + 3, gz + 1, kid, 0);
+      const w1 = C.gridToWorld(gx - 2, gz + 1);
+      const w2 = C.gridToWorld(gx + 1, gz - 2);
+      const w3 = C.gridToWorld(gx - 1, gz + 2);
+      addUnit('pekerja', w1.x, w1.z, kid);
+      addUnit('pekerja', w2.x, w2.z, kid);
+      addUnit('pekerja', w3.x, w3.z, kid);
       const e1 = C.gridToWorld(gx + 2, gz);
       const e2 = C.gridToWorld(gx - 2, gz + 1);
       const e3 = C.gridToWorld(gx, gz - 2);
@@ -647,12 +696,16 @@ KON.State = (function () {
 
     activeIds.forEach(kid => {
       const kDef = C.KINGDOMS[kid];
+      const isP = kid === playerKid;
       data.factions[kid] = {
         id: kid,
         name: kDef.name,
-        isPlayer: kid === playerKid,
+        isPlayer: isP,
         defeated: false,
-        aiAttackTimer: 28 + Math.random() * 14
+        resources: isP ? data.resources : { wood: 320, food: 280, gold: 240 },
+        tech: isP ? data.factionTech : { tembok: 1, senjata: 1, istana: 1 },
+        aiAttackTimer: 30 + Math.random() * 14,
+        aiUpgradeTimer: 16 + Math.random() * 8
       };
     });
 
@@ -711,6 +764,9 @@ KON.State = (function () {
     canAfford,
     spend,
     getPopulation,
+    getFactionTech,
+    getFactionRes,
+    getProsperity,
     getWeaponAtkMult,
     getUnitHpMult,
     getPlayerArmor,

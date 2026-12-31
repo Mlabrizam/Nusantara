@@ -34,6 +34,18 @@ KON.UI = (function () {
     kavaleri: '<svg class="act-icon" viewBox="0 0 24 24"><circle cx="11.2" cy="4.4" r="1.8" fill="currentColor"/><path d="M9.5 7h3.2v5H9.5z" fill="currentColor"/><path d="M4.5 14c0-2 1.6-3.2 4.5-3.2h5.2l2.3-3.4 2.4.8 1.8 2.2-1.5 1.8-1.8-.8-1.2 2.6V20h-1.8v-4h-3.6v4H9v-4H6.8v4H5v-4.2c-.3-.5-.5-1.1-.5-1.8z" fill="currentColor"/><path d="M11 8.5L21 4.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
     // Catapult / Pelontar silhouette with wheels & throwing boulder
     pelontar: '<svg class="act-icon" viewBox="0 0 24 24"><circle cx="7" cy="18.2" r="2.7" stroke="currentColor" stroke-width="1.8" fill="none"/><circle cx="16.8" cy="18.2" r="2.7" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M4 15.2h16l-2-3.2H6l-2 3.2z" fill="currentColor" opacity="0.9"/><path d="M12.5 12.2L6.2 5.4" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><path d="M4.2 5.8h4.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="18.8" cy="5.2" r="2.3" fill="currentColor"/></svg>',
+    // Lv.4+ Rifleman silhouette holding tactical rifle
+    rifle: '<svg class="act-icon" viewBox="0 0 24 24"><circle cx="7.5" cy="5.4" r="2.3" fill="currentColor"/><path d="M4.6 9.8c0-.9 1.2-1.5 2.9-1.5s2.9.6 2.9 1.5V16H9.2v5H6.8v-5H4.6V9.8z" fill="currentColor"/><path d="M8.5 11.2h12.5v2H12v2.4H10.2v-2.4H8.5z" fill="currentColor"/><path d="M18.8 10.2h2v1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
+    // Lv.5+ Combat motorcycle silhouette
+    motor: '<svg class="act-icon" viewBox="0 0 24 24"><circle cx="6" cy="17.2" r="3.1" stroke="currentColor" stroke-width="2" fill="none"/><circle cx="18.2" cy="17.2" r="3.1" stroke="currentColor" stroke-width="2" fill="none"/><circle cx="11.2" cy="5.5" r="2" fill="currentColor"/><path d="M9.6 8.2l3.8 2.6 2.6 3.2h-2.2l-2.4-2.3-2.5 4H7.2l2.4-7.5z" fill="currentColor"/><path d="M6.8 14.2h9.2l2.2 3M14.2 9.4l2.8-1.4" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    // Lv.4 Iron Cannon silhouette
+    cannon: '<svg class="act-icon" viewBox="0 0 24 24"><circle cx="8.2" cy="17.5" r="3.3" stroke="currentColor" stroke-width="2" fill="none"/><path d="M5.5 13.5l14.5-5 1.2 3.2-14.2 5-1.5-3.2z" fill="currentColor"/><path d="M13 15.8l5 2.4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="21" cy="8.8" r="1.4" fill="currentColor" opacity="0.8"/></svg>',
+    // Lv.5+ Battle Tank silhouette
+    tank: '<svg class="act-icon" viewBox="0 0 24 24"><rect x="3" y="14" width="18" height="5.2" rx="2.6" stroke="currentColor" stroke-width="1.8" fill="currentColor" fill-opacity="0.3"/><circle cx="6.5" cy="16.6" r="1.1" fill="currentColor"/><circle cx="10.2" cy="16.6" r="1.1" fill="currentColor"/><circle cx="13.8" cy="16.6" r="1.1" fill="currentColor"/><circle cx="17.5" cy="16.6" r="1.1" fill="currentColor"/><path d="M6.5 14l1.5-4.5h6l1.5 4.5H6.5z" fill="currentColor"/><path d="M13.5 10.6h8.2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
+    // Lv.5 Modern Bomber Plane silhouette
+    pesawat: '<svg class="act-icon" viewBox="0 0 24 24"><path d="M12 2.4l2.1 6.2 7.2 4.3v2.3l-7.2-1.8v4.6l2.3 1.8v1.8L12 20.4l-4.4 1.2v-1.8l2.3-1.8v-4.6l-7.2 1.8v-2.3l7.2-4.3L12 2.4z" fill="currentColor"/></svg>',
+    // Lv.6 Futuristic Rocket Launcher silhouette
+    roket: '<svg class="act-icon" viewBox="0 0 24 24"><path d="M3 15.5h15.5v3.5H3z" fill="currentColor" opacity="0.9"/><circle cx="6.5" cy="19.2" r="2" fill="currentColor"/><circle cx="14.5" cy="19.2" r="2" fill="currentColor"/><path d="M5.5 14.2l8.5-9.2 4 4-8.5 5.2H5.5z" fill="currentColor"/><path d="M14 5l4.8-2.2-1.2 4.8-3.6-2.6z" fill="currentColor"/><path d="M17.5 12.2l3.2 2.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity="0.8"/></svg>',
     // Fishing boat outrigger silhouette
     perahu_ikan: '<svg class="act-icon" viewBox="0 0 24 24"><path d="M3.5 14.8l2.2 3.4h12.6l2.2-3.4H3.5z" fill="currentColor" opacity="0.92"/><path d="M11.6 14.8V4.2L18.4 12h-6.8" fill="currentColor"/><path d="M3 20.4c2 .9 4-.9 6 0s4-.9 6 0 4-.9 6 0" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>',
     // Warship Jung silhouette with dual sails & cannon
@@ -43,7 +55,20 @@ KON.UI = (function () {
     tech_istana: '<svg class="act-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'
   };
 
-  const LOCK_MINI_SVG = '<span class="sel-lock-dot" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><rect x="3.5" y="7" width="9" height="6.5" rx="1.2"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg></span>';
+  function getUnitIconKey(unitType, weaponTier) {
+    const wt = weaponTier || 1;
+    if (unitType === 'tombak' || unitType === 'pemanah') return wt >= 4 ? 'rifle' : unitType;
+    if (unitType === 'kavaleri') return wt >= 5 ? 'motor' : 'kavaleri';
+    if (unitType === 'pelontar') return wt >= 5 ? 'tank' : wt >= 4 ? 'cannon' : 'pelontar';
+    return (C.UNITS[unitType] && C.UNITS[unitType].icon) || unitType;
+  }
+
+  function makeLockMiniBadge(reqLvl) {
+    return reqLvl
+      ? `<span class="sel-lock-dot" aria-hidden="true">${reqLvl}</span>`
+      : '<span class="sel-lock-dot" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><rect x="3.5" y="7" width="9" height="6.5" rx="1.2"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg></span>';
+  }
+
   const RALLY_FLAG_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21V4"/><path d="M6 4h11l-2.5 4L17 12H6" fill="currentColor" opacity="0.88"/></svg>';
 
   function costLabel(cost) {
@@ -134,19 +159,30 @@ KON.UI = (function () {
     if (!list) return;
     list.innerHTML = '';
     const pid = S.data.playerFactionId;
-    (S.data.activeKingdomIds || []).forEach(kid => {
+    const activeIds = (S.data.activeKingdomIds || []).slice();
+    activeIds.sort((a, b) => {
+      const fa = S.data.factions[a];
+      const fb = S.data.factions[b];
+      if (!!(fa && fa.defeated) !== !!(fb && fb.defeated)) return fa && fa.defeated ? 1 : -1;
+      return S.getProsperity(b) - S.getProsperity(a);
+    });
+    activeIds.forEach((kid, idx) => {
       const k = C.KINGDOMS[kid];
       const fac = S.data.factions[kid];
       if (!k || !fac) return;
       const aliveBuildings = S.data.buildings.filter(b => b.owner === kid && b.hp > 0).length;
+      const ft = S.getFactionTech(kid);
+      const prosp = S.getProsperity(kid);
+      const eraLbl = C.TECHS.istana.tiers[(ft.istana || 1) - 1].label;
       const row = document.createElement('div');
       row.className = 'alliance-row';
       const subText = fac.defeated
         ? 'Runtuh'
-        : (kid === pid
-          ? `Kerajaan Anda · ${aliveBuildings} bangunan`
-          : `${S.isAllied(pid, kid) ? 'Sekutu' : 'Bermusuhan'} · ${aliveBuildings} bangunan`);
-      row.innerHTML = `<div class="alliance-info"><span class="k-dot" style="background:${k.hex};color:${k.hex}"></span><div>${k.name}<small>${subText}</small></div></div>`;
+        : `#${idx + 1} · Era Lv.${ft.istana} (${eraLbl}) · Senj Lv.${ft.senjata} · ${aliveBuildings} bgn`;
+      const statLine = fac.defeated
+        ? ''
+        : `<span class="prosp-pill" title="Skor Kemakmuran">${prosp}</span>`;
+      row.innerHTML = `<div class="alliance-info"><span class="k-dot" style="background:${k.hex};color:${k.hex}"></span><div>${k.name}${statLine}<small>${subText}</small></div></div>`;
 
       if (kid === pid) {
         const badge = document.createElement('span');
@@ -192,7 +228,7 @@ KON.UI = (function () {
     } else {
       Object.values(C.TECHS).forEach(t => {
         const l = S.data.factionTech[t.id];
-        sig += l + (l < 3 && S.canAfford(t.tiers[l].cost) ? '1' : '0');
+        sig += l + (l < 6 && S.canAfford(t.tiers[l].cost) ? '1' : '0');
       });
     }
     if (!force && sig === lastDockSig) return;
@@ -216,15 +252,18 @@ KON.UI = (function () {
         wrap.appendChild(btn);
       });
     } else if (activeTab === 'train') {
+      const wTier = S.data.factionTech.senjata;
       Object.values(C.UNITS).forEach(u => {
         const unlock = S.isUnitUnlocked(u.id);
         const affordable = S.canAfford(u.cost);
         const btn = document.createElement('button');
         btn.className = 'act-btn' +
           (!unlock.ok ? ' locked' : (!affordable || popFull ? ' disabled' : ''));
-        const badge = !unlock.ok ? '<span class="act-lvl lock-badge">Lv.2</span>' : '';
-        const costTxt = !unlock.ok ? 'Istana Lv.2' : costLabel(u.cost);
-        btn.innerHTML = `${badge}${ICONS[u.icon] || ''}<span class="act-name">${u.short}</span><span class="act-cost">${costTxt}</span>`;
+        const reqLvl = u.requiresTech && u.requiresTech.istana ? u.requiresTech.istana : 2;
+        const badge = !unlock.ok ? `<span class="act-lvl lock-badge">Lv.${reqLvl}</span>` : '';
+        const costTxt = !unlock.ok ? `Istana Lv.${reqLvl}` : costLabel(u.cost);
+        const dispShort = C.getUnitDisplayName(u.id, wTier).replace('Prajurit ', 'P.').replace('Penembak ', 'P.');
+        btn.innerHTML = `${badge}${ICONS[getUnitIconKey(u.id, wTier)] || ''}<span class="act-name">${dispShort}</span><span class="act-cost">${costTxt}</span>`;
         btn.onclick = () => {
           if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('click'); }
           KON.Engine.trainUnit(u.id);
@@ -234,12 +273,12 @@ KON.UI = (function () {
     } else if (activeTab === 'tech') {
       Object.values(C.TECHS).forEach(t => {
         const curLvl = S.data.factionTech[t.id];
-        const nextTier = curLvl < 3 ? t.tiers[curLvl] : null;
-        const maxed = curLvl >= 3;
+        const nextTier = curLvl < 6 ? t.tiers[curLvl] : null;
+        const maxed = curLvl >= 6;
         const affordable = nextTier ? S.canAfford(nextTier.cost) : false;
         const btn = document.createElement('button');
         btn.className = 'act-btn' + (maxed ? ' maxed' : !affordable ? ' disabled' : '');
-        const label = nextTier ? `${t.tiers[curLvl].label}` : `${t.tiers[2].label}`;
+        const label = nextTier ? `${t.tiers[curLvl].label}` : `${t.tiers[5].label}`;
         btn.innerHTML = `<span class="act-lvl">Lv.${curLvl}</span>${ICONS['tech_' + t.id] || ''}<span class="act-name">${label}</span><span class="act-cost">${maxed ? 'PENUH' : costLabel(nextTier.cost)}</span>`;
         btn.onclick = () => {
           if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('click'); }
@@ -362,7 +401,8 @@ KON.UI = (function () {
       const totalMax = multiUnits.reduce((sum, u) => sum + u.maxHp, 0);
       const counts = {};
       multiUnits.forEach(u => {
-        const lbl = C.UNITS[u.type].short;
+        const wt = u.tier || S.getFactionTech(u.owner).senjata;
+        const lbl = C.getUnitDisplayName(u.type, wt).replace('Prajurit ', '').replace('Penembak ', '').replace(' Royal', '').replace(' Surya', '').replace(' Tempur', '').replace(' Batu', '');
         counts[lbl] = (counts[lbl] || 0) + 1;
       });
       const breakdown = Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(' · ');
@@ -377,17 +417,20 @@ KON.UI = (function () {
         ? S.data.units.find(u => u.id === sel.id)
         : S.data.buildings.find(b => b.id === sel.id);
       if (ent) {
+        const ownerWT = S.getFactionTech(ent.owner).senjata;
         const def = sel.kind === 'unit' ? C.UNITS[ent.type] : C.BUILDINGS[ent.type];
         const isMine = ent.owner === pid;
         selChip.classList.remove('hidden');
         if (demolishBtn) demolishBtn.classList.toggle('hidden', !isMine);
-        document.getElementById('sel-title').textContent = ownerLabel(ent.owner) + def.name;
+        const entTitle = sel.kind === 'unit' ? C.getUnitDisplayName(ent.type, ent.tier || ownerWT) : def.name;
+        document.getElementById('sel-title').textContent = ownerLabel(ent.owner) + entTitle;
         document.getElementById('sel-sub').textContent =
           sel.kind === 'building'
             ? `Lv.${ent.level} · HP ${Math.max(0, Math.round(ent.hp))}/${ent.maxHp}`
             : `HP ${Math.max(0, Math.round(ent.hp))}/${ent.maxHp}`;
         document.getElementById('sel-hp-fill').style.width =
           Math.max(0, Math.min(100, (ent.hp / ent.maxHp) * 100)) + '%';
+        const armorPct = Math.round(S.getPlayerArmor(ent.owner) * 100);
         document.getElementById('sel-extra').textContent =
           sel.kind === 'unit'
             ? (ent.type === 'pekerja'
@@ -396,16 +439,20 @@ KON.UI = (function () {
                 ? (ent.task === 'gather' || ent.task === 'return' ? 'Menangkap ikan' : 'Ketuk titik ikan')
                 : ent.type === 'kapal_perang'
                   ? `Meriam ${ent.attack}`
-                  : ent.type === 'pelontar'
-                    ? `Batu ${ent.attack} (Area)`
-                    : `ATK ${ent.attack} · Zirah ${Math.round((isMine ? S.getPlayerArmor() : 0.15) * 100)}%`)
+                  : ent.isAir
+                    ? `Bom Area ${ent.attack}`
+                    : ent.isRocket
+                      ? `Roket Area ${ent.attack}`
+                      : ent.type === 'pelontar'
+                        ? `Area ${ent.attack} · Zirah ${armorPct}%`
+                        : `ATK ${ent.attack} · Zirah ${armorPct}%`)
             : (isMine && ent.type === 'pendopo'
               ? 'Tambah pekerja'
               : isMine && ent.type === 'barak'
-                ? 'Latih pasukan'
+                ? 'Latih pasukan & era modern'
                 : isMine && ent.type === 'dermaga'
                   ? 'Armada sungai'
-                  : (ent.type === 'menara' ? 'Menara panah' : 'Bangunan'));
+                  : (ent.type === 'menara' ? 'Menara pertahanan' : 'Bangunan'));
 
         // ICON-ONLY buttons inside Pendopo / Barak / Dermaga selection
         if (trainRow && sel.kind === 'building' && isMine && (ent.type === 'pendopo' || ent.type === 'barak' || ent.type === 'dermaga')) {
@@ -413,9 +460,10 @@ KON.UI = (function () {
             ? ['pekerja']
             : ent.type === 'dermaga'
               ? ['perahu_ikan', 'kapal_perang']
-              : ['tombak', 'pemanah', 'kavaleri', 'pelontar'];
+              : ['tombak', 'pemanah', 'kavaleri', 'pelontar', 'pesawat', 'roket'];
           const popFull = pop.used >= pop.cap;
-          const sig = ent.id + '|' + popFull + '|' + S.data.factionTech.istana + '|' + (S.data.rallyMode === ent.id ? 'R' : 'r') + '|' +
+          const playerWT = S.data.factionTech.senjata;
+          const sig = ent.id + '|' + popFull + '|' + S.data.factionTech.istana + '|' + playerWT + '|' + (S.data.rallyMode === ent.id ? 'R' : 'r') + '|' +
             trainList.map(ut => (S.isUnitUnlocked(ut).ok ? 'u' : 'l') + (S.canAfford(C.UNITS[ut].cost) ? '1' : '0')).join('');
           trainRow.classList.remove('hidden');
           if (trainRow.dataset.sig !== sig) {
@@ -423,17 +471,19 @@ KON.UI = (function () {
             trainRow.innerHTML = '';
             trainList.forEach(ut => {
               const uDef = C.UNITS[ut];
+              const dispName = C.getUnitDisplayName(ut, playerWT);
               const unlock = S.isUnitUnlocked(ut);
               const ok = unlock.ok && !popFull && S.canAfford(uDef.cost);
+              const reqLvl = uDef.requiresTech && uDef.requiresTech.istana ? uDef.requiresTech.istana : 0;
               const btn = document.createElement('button');
               btn.className = 'sel-train-btn' + (!unlock.ok ? ' locked' : (ok ? '' : ' disabled'));
               btn.disabled = !unlock.ok ? false : !ok;
               const ariaLabel = unlock.ok
-                ? `${uDef.name} (${costLabel(uDef.cost)})`
-                : `${uDef.name} — Butuh Istana Lv.2`;
+                ? `${dispName} (${costLabel(uDef.cost)})`
+                : `${dispName} — ${unlock.reason}`;
               btn.setAttribute('aria-label', ariaLabel);
               btn.title = ariaLabel;
-              btn.innerHTML = (ICONS[uDef.icon] || '') + (!unlock.ok ? LOCK_MINI_SVG : '');
+              btn.innerHTML = (ICONS[getUnitIconKey(ut, playerWT)] || '') + (!unlock.ok ? makeLockMiniBadge(reqLvl) : '');
               btn.onclick = ev => {
                 ev.stopPropagation();
                 if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('click'); }
@@ -519,6 +569,25 @@ KON.UI = (function () {
         renderSetupModal();
       });
     });
+    const gfxRow = document.getElementById('setup-gfx-row');
+    if (gfxRow) {
+      const syncGfxPills = () => {
+        gfxRow.querySelectorAll('.count-pill').forEach(p => {
+          const wantLow = p.dataset.gfx === 'low';
+          p.classList.toggle('selected', wantLow === !!KON.LOW_GFX);
+        });
+      };
+      syncGfxPills();
+      gfxRow.querySelectorAll('.count-pill').forEach(p => {
+        p.addEventListener('click', () => {
+          if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('click'); }
+          const wantLow = p.dataset.gfx === 'low';
+          if (KON.Engine && KON.Engine.setLowGfx) KON.Engine.setLowGfx(wantLow);
+          else KON.LOW_GFX = wantLow;
+          syncGfxPills();
+        });
+      });
+    }
     const startBtn = document.getElementById('btn-start-match');
     if (startBtn) {
       startBtn.addEventListener('click', () => {
