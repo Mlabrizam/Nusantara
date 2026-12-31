@@ -1,12 +1,61 @@
 window.KON = window.KON || {};
 
 KON.CONFIG = {
-  GRID_SIZE: 42,
+  GRID_SIZE: 54,
   TILE_SIZE: 2.0,
   PLAYER_ID: 'majapahit',
   ENEMY_ID: 'raider',
 
-  // Palet dewasa semi-realistis Nusantara (diperkaya aksen emas kerajaan mewah)
+  // 4 Kerajaan Nusantara bersejarah (bisa pilih 2, 3, atau 4 kerajaan bertempur/aliansi)
+  KINGDOMS: {
+    majapahit: {
+      id: 'majapahit',
+      name: 'Majapahit',
+      short: 'Majapahit',
+      cloth: 0xC4231D,
+      trim: 0xF5D063,
+      banner: 0xC82C22,
+      ring: 0xE84B38,
+      hex: '#D93B2B',
+      corner: { gx: 10, gz: 41 } // Barat Daya (lembah subur selatan-barat)
+    },
+    sriwijaya: {
+      id: 'sriwijaya',
+      name: 'Sriwijaya',
+      short: 'Sriwijaya',
+      cloth: 0x1E7D54,
+      trim: 0xF2D46E,
+      banner: 0x1F8A5C,
+      ring: 0x45C989,
+      hex: '#28A36D',
+      corner: { gx: 42, gz: 10 } // Timur Laut
+    },
+    tarumanegara: {
+      id: 'tarumanegara',
+      name: 'Tarumanegara',
+      short: 'Tarumanegara',
+      cloth: 0x2254A8,
+      trim: 0xBFD7FF,
+      banner: 0x255CC0,
+      ring: 0x5C9BFF,
+      hex: '#3A79E0',
+      corner: { gx: 10, gz: 10 } // Barat Laut
+    },
+    singhasari: {
+      id: 'singhasari',
+      name: 'Singhasari',
+      short: 'Singhasari',
+      cloth: 0x702B91,
+      trim: 0xF0C969,
+      banner: 0x7B32A0,
+      ring: 0xB86CE3,
+      hex: '#9A4BC4',
+      corner: { gx: 42, gz: 41 } // Tenggara
+    }
+  },
+  KINGDOM_ORDER: ['majapahit', 'sriwijaya', 'tarumanegara', 'singhasari'],
+
+  // Palet dewasa semi-realistis Nusantara
   PALETTE: {
     terracotta: 0x9E4732,
     terracottaBright: 0xB8563C,
@@ -33,13 +82,13 @@ KON.CONFIG = {
     playerBanner: 0xC82C22,
     torch: 0xFF9F38,
     skin: 0xC9956B,
-    clothPlayer: 0xB82020,     // Merah Surya Kerajaan Mewah (Majapahit - Pasukan Pemain)
+    clothPlayer: 0xB82020,
     clothPlayerRoyal: 0xD93829,
-    clothWorker: 0xD9A234,     // Kuning Kunyit / Emas (Pekerja Pemain)
+    clothWorker: 0xD9A234,
     clothWorkerPants: 0x5C3B24,
     clothPlayerPants: 0x2F1B14,
-    clothEnemy: 0x243F80,      // Biru Tua Indigo (Musuh)
-    clothEnemyTrim: 0x5E88D4,  // Biru Baja Terang (Aksen Musuh)
+    clothEnemy: 0x243F80,
+    clothEnemyTrim: 0x5E88D4,
     clothEnemyPants: 0x1A2540
   },
 
@@ -52,6 +101,7 @@ KON.CONFIG = {
       hp: 1150,
       popBonus: 10,
       footprint: 2,
+      vision: 10,
       buildable: true,
       hasTorch: true,
       icon: 'pendopo'
@@ -64,6 +114,7 @@ KON.CONFIG = {
       hp: 320,
       popBonus: 6,
       footprint: 1,
+      vision: 6,
       buildable: true,
       hasTorch: true,
       icon: 'bale'
@@ -76,6 +127,7 @@ KON.CONFIG = {
       hp: 580,
       popBonus: 0,
       footprint: 2,
+      vision: 7,
       buildable: true,
       hasTorch: true,
       icon: 'barak'
@@ -88,6 +140,7 @@ KON.CONFIG = {
       hp: 460,
       popBonus: 2,
       footprint: 1,
+      vision: 8,
       requiresWaterAdj: true,
       buildable: true,
       hasTorch: true,
@@ -104,6 +157,7 @@ KON.CONFIG = {
       attack: 18,
       range: 12.0,
       cooldown: 1.45,
+      vision: 11,
       buildable: true,
       hasTorch: true,
       icon: 'menara'
@@ -116,6 +170,7 @@ KON.CONFIG = {
       hp: 360,
       popBonus: 0,
       footprint: 1,
+      vision: 4,
       buildable: true,
       hasTorch: false,
       icon: 'tembok'
@@ -128,6 +183,7 @@ KON.CONFIG = {
       hp: 500,
       popBonus: 0,
       footprint: 1,
+      vision: 5,
       buildable: true,
       hasTorch: true,
       icon: 'gerbang'
@@ -144,9 +200,10 @@ KON.CONFIG = {
       enemyHp: 65,
       attack: 7,
       range: 1.6,
-      speed: 3.1,
+      speed: 3.15,
       cooldown: 1.2,
       gatherRate: 14,
+      vision: 6,
       spawnAt: 'pendopo',
       icon: 'pekerja'
     },
@@ -160,8 +217,9 @@ KON.CONFIG = {
       attack: 20,
       enemyAttack: 14,
       range: 2.0,
-      speed: 3.0,
+      speed: 3.05,
       cooldown: 1.0,
+      vision: 7,
       spawnAt: 'barak',
       icon: 'tombak'
     },
@@ -177,6 +235,7 @@ KON.CONFIG = {
       range: 9.6,
       speed: 3.1,
       cooldown: 1.4,
+      vision: 8,
       spawnAt: 'barak',
       icon: 'pemanah'
     },
@@ -190,8 +249,9 @@ KON.CONFIG = {
       attack: 28,
       enemyAttack: 19,
       range: 2.2,
-      speed: 4.5,
+      speed: 4.55,
       cooldown: 1.1,
+      vision: 9,
       spawnAt: 'barak',
       icon: 'kavaleri'
     },
@@ -205,9 +265,10 @@ KON.CONFIG = {
       attack: 58,
       enemyAttack: 30,
       range: 13.0,
-      speed: 2.15,
+      speed: 2.2,
       cooldown: 2.75,
       splashRadius: 2.8,
+      vision: 9,
       isSiege: true,
       requiresTech: { istana: 2 },
       spawnAt: 'barak',
@@ -222,9 +283,10 @@ KON.CONFIG = {
       enemyHp: 120,
       attack: 0,
       range: 1.8,
-      speed: 3.25,
+      speed: 3.3,
       cooldown: 1.4,
       gatherRate: 24,
+      vision: 7,
       isWater: true,
       spawnAt: 'dermaga',
       icon: 'perahu_ikan'
@@ -239,9 +301,10 @@ KON.CONFIG = {
       attack: 40,
       enemyAttack: 22,
       range: 13.5,
-      speed: 2.9,
+      speed: 2.95,
       cooldown: 2.15,
       splashRadius: 2.2,
+      vision: 10,
       isWater: true,
       isShipCombat: true,
       spawnAt: 'dermaga',

@@ -11,10 +11,15 @@ KON.Engine = (function () {
   let sunLight, hemiLight, moonLight, rimLight;
   let worldGroup = null;
   let groundPlane, rainPoints, gridLines;
+  let fogMesh = null, fogTex = null, fogData = null, fogTimer = 0;
+  let edgeMistMesh = null, edgeMistMat = null, outerMistPlane = null, outerMistMat = null;
   let buildingMeshes = new Map();
   let unitMeshes = new Map();
+  let rallyFlagMeshes = new Map();
+  let rallyGuideLine = null;
   let fishMeshes = [];
   let torchRefs = [];
+  const CAMERA_LIMIT = 39;
 
   let ghostMesh = null;
   let ghostMat = null;
@@ -40,6 +45,7 @@ KON.Engine = (function () {
   let rainSplashTimer = 0;
   let combatMoodTimer = 0;
   let isUnderAttack = false;
+  let aiTickTimer = 0;
 
   let onUiSync = null;
   let onToast = null;
@@ -48,17 +54,18 @@ KON.Engine = (function () {
     onUiSync = uiSyncCb;
     onToast = toastCb;
 
-    S.initStarterKingdom();
+    // Build initial preview kingdom so the 3D world looks alive behind the transparent setup overlay
+    S.initMatch({ playerFactionId: 'majapahit', kingdomCount: 2 });
+    S.data.started = false;
 
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x9BB8C9);
-    scene.fog = new THREE.FogExp2(0x9EB4BE, 0.0085);
+    scene.fog = new THREE.FogExp2(0x9EB4BE, 0.0068);
 
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
 
-    camera = new THREE.PerspectiveCamera(42, w / h, 0.5, 220);
-    camera.position.set(16, 22, 26);
+    camera = new THREE.PerspectiveCamera(42, w / h, 0.5, 280);
 
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(w, h);
@@ -70,27 +77,26 @@ KON.Engine = (function () {
     container.appendChild(renderer.domElement);
 
     controls = new THREE.OrbitControls(camera, renderer.domElement);
-    controls.target.set(-1.5, 0, 1.5);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.enableRotate = true;
     controls.enablePan = true;
     controls.screenSpacePanning = false;
     controls.minDistance = 12;
-    controls.maxDistance = 72;
-    controls.minPolarAngle = 0.42;
-    controls.maxPolarAngle = Math.PI * 0.43;
+    controls.maxDistance = 46;
+    controls.minPolarAngle = 0.44;
+    controls.maxPolarAngle = Math.PI * 0.41;
     controls.touches = {
       ONE: THREE.TOUCH.PAN,
       TWO: THREE.TOUCH.DOLLY_ROTATE
     };
-    controls.update();
 
     setupLights();
     worldGroup = new THREE.Group();
     scene.add(worldGroup);
 
     buildTerrainAndInstancedProps();
+    buildFogOfWarOverlay();
     buildRainSystem();
     buildTacticalCursor();
     FX.init(scene);
@@ -100,6 +106,8 @@ KON.Engine = (function () {
 
     S.data.buildings.forEach(b => spawnBuildingMesh(b));
     S.data.units.forEach(u => spawnUnitMesh(u));
+    focusCameraOnKingdom(S.data.playerFactionId);
+    updateFogVisuals();
 
     applyEnvironment();
     bindNetworkEvents();
@@ -110,18 +118,56 @@ KON.Engine = (function () {
     loop(lastTime);
   }
 
+  function clampCamera() {
+    if (!controls || !camera) return;
+    const tx = Math.max(-CAMERA_LIMIT, Math.min(CAMERA_LIMIT, controls.target.x));
+    const tz = Math.max(-CAMERA_LIMIT, Math.min(CAMERA_LIMIT, controls.target.z));
+    const dx = tx - controls.target.x;
+    const dz = tz - controls.target.z;
+    if (dx !== 0 || dz !== 0) {
+      controls.target.x = tx;
+      controls.target.z = tz;
+      camera.position.x += dx;
+      camera.position.z += dz;
+    }
+  }
+
+  function jumpCameraTo(wx, wz) {
+    if (!controls || !camera) return;
+    const tx = Math.max(-CAMERA_LIMIT, Math.min(CAMERA_LIMIT, wx));
+    const tz = Math.max(-CAMERA_LIMIT, Math.min(CAMERA_LIMIT, wz));
+    const dx = tx - controls.target.x;
+    const dz = tz - controls.target.z;
+    controls.target.x = tx;
+    controls.target.z = tz;
+    camera.position.x += dx;
+    camera.position.z += dz;
+    controls.update();
+  }
+
+  function focusCameraOnKingdom(kid) {
+    const c = (C.KINGDOMS[kid] || C.KINGDOMS.majapahit).corner;
+    const wp = C.gridToWorld(c.gx, c.gz);
+    const dirX = wp.x >= 0 ? -1 : 1;
+    const dirZ = wp.z >= 0 ? 1 : -1;
+    controls.target.set(wp.x + dirX * 2.5, 0, wp.z - dirZ * 1.5);
+    camera.position.set(wp.x - dirX * 16, 22, wp.z + dirZ * 20);
+    clampCamera();
+    controls.update();
+  }
+
   function setupLights() {
     hemiLight = new THREE.HemisphereLight(0xDCEAF4, 0x5E4E36, 0.72);
     scene.add(hemiLight);
 
     sunLight = new THREE.DirectionalLight(0xFFE7B8, 1.65);
-    sunLight.position.set(28, 40, 22);
+    sunLight.position.set(34, 48, 28);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.width = 1024;
     sunLight.shadow.mapSize.height = 1024;
     sunLight.shadow.camera.near = 6;
-    sunLight.shadow.camera.far = 130;
-    const d = 46;
+    sunLight.shadow.camera.far = 165;
+    const d = 58;
     sunLight.shadow.camera.left = -d;
     sunLight.shadow.camera.right = d;
     sunLight.shadow.camera.top = d;
@@ -130,22 +176,171 @@ KON.Engine = (function () {
     scene.add(sunLight);
 
     moonLight = new THREE.DirectionalLight(0x7DA6E8, 0.0);
-    moonLight.position.set(-24, 30, -20);
+    moonLight.position.set(-28, 34, -24);
     scene.add(moonLight);
 
     rimLight = new THREE.DirectionalLight(0xE8B974, 0.34);
-    rimLight.position.set(-22, 16, 26);
+    rimLight.position.set(-26, 18, 30);
     scene.add(rimLight);
   }
 
   function clearWorldGroup() {
-    while (worldGroup.children.length > 0) {
-      worldGroup.remove(worldGroup.children[0]);
-    }
+    while (worldGroup.children.length > 0) worldGroup.remove(worldGroup.children[0]);
     buildingMeshes.clear();
     unitMeshes.clear();
+    rallyFlagMeshes.clear();
+    rallyGuideLine = null;
     fishMeshes = [];
     torchRefs = [];
+  }
+
+  function createEdgeMistTexture() {
+    const size = 256;
+    const cvs = document.createElement('canvas');
+    cvs.width = size;
+    cvs.height = size;
+    const ctx = cvs.getContext('2d');
+    const img = ctx.createImageData(size, size);
+    const d = img.data;
+    // Soft seamless mist frame: transparent inside center, smoothly fading to pure white at map perimeter
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const u = (x / (size - 1)) * 2 - 1;
+        const v = (y / (size - 1)) * 2 - 1;
+        const rRect = Math.max(Math.abs(u), Math.abs(v));
+        const rRound = Math.hypot(u, v);
+        const r = rRect * 0.72 + rRound * 0.28;
+        const t = Math.max(0, Math.min(1, (r - 0.62) / 0.30));
+        const alpha = Math.round(t * t * (3 - 2 * t) * 255);
+        const i = (y * size + x) * 4;
+        d[i] = 255; d[i + 1] = 255; d[i + 2] = 255; d[i + 3] = alpha;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(cvs);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function buildFogOfWarOverlay() {
+    const N = C.GRID_SIZE;
+    const worldSpan = N * C.TILE_SIZE;
+    if (fogMesh) { scene.remove(fogMesh); fogMesh = null; }
+    if (edgeMistMesh) { scene.remove(edgeMistMesh); edgeMistMesh = null; }
+    if (outerMistPlane) { scene.remove(outerMistPlane); outerMistPlane = null; }
+
+    // 1. Terrain-hugging Fog/Light mesh (follows hills & valleys directly, NO flat lid above map)
+    fogData = new Uint8Array(N * N * 4);
+    fogTex = new THREE.DataTexture(fogData, N, N, THREE.RGBAFormat);
+    fogTex.flipY = true;
+    fogTex.magFilter = THREE.LinearFilter;
+    fogTex.minFilter = THREE.LinearFilter;
+    fogTex.needsUpdate = true;
+
+    const fogGeo = new THREE.PlaneGeometry(worldSpan, worldSpan, N, N);
+    fogGeo.rotateX(-Math.PI / 2);
+    const fPos = fogGeo.attributes.position;
+    for (let i = 0; i < fPos.count; i++) {
+      const wx = fPos.getX(i);
+      const wz = fPos.getZ(i);
+      fPos.setY(i, S.getHeightAt(wx, wz) + 0.14);
+    }
+    fogGeo.computeVertexNormals();
+
+    const fogMat = new THREE.MeshBasicMaterial({
+      map: fogTex,
+      transparent: true,
+      depthWrite: false,
+      opacity: 1.0,
+      polygonOffset: true,
+      polygonOffsetFactor: -1
+    });
+    fogMesh = new THREE.Mesh(fogGeo, fogMat);
+    fogMesh.renderOrder = 6;
+    scene.add(fogMesh);
+
+    // 2. Seamless Outer Mist Horizon Plane (blends invisibly with sky/background outside map)
+    outerMistMat = new THREE.MeshBasicMaterial({ color: 0xEEF3F6, fog: true });
+    outerMistPlane = new THREE.Mesh(new THREE.PlaneGeometry(280, 280), outerMistMat);
+    outerMistPlane.rotation.x = -Math.PI / 2;
+    outerMistPlane.position.y = -0.18;
+    scene.add(outerMistPlane);
+
+    // 3. Soft White Mist Edge Skirt wrapping the map perimeter smoothly so edges vanish
+    const mistSpan = worldSpan + 24;
+    const edgeGeo = new THREE.PlaneGeometry(mistSpan, mistSpan, 1, 1);
+    edgeGeo.rotateX(-Math.PI / 2);
+    edgeMistMat = new THREE.MeshBasicMaterial({
+      color: 0xEEF3F6,
+      map: createEdgeMistTexture(),
+      transparent: true,
+      depthWrite: false,
+      opacity: 1.0
+    });
+    edgeMistMesh = new THREE.Mesh(edgeGeo, edgeMistMat);
+    edgeMistMesh.position.y = 1.95;
+    edgeMistMesh.renderOrder = 8;
+    scene.add(edgeMistMesh);
+  }
+
+  function updateFogVisuals() {
+    if (!fogTex || !fogData || !S.data.fog) return;
+    const N = C.GRID_SIZE;
+    const isNight = S.data.env.time === 'malam';
+    for (let gz = 0; gz < N; gz++) {
+      for (let gx = 0; gx < N; gx++) {
+        const state = S.data.fog[gz * N + gx];
+        const i = (gz * N + gx) * 4;
+        // Soft distance from map edge for smooth white fade at borders
+        const edgeDist = Math.min(gx, gz, N - 1 - gx, N - 1 - gz);
+        if (edgeDist <= 3) {
+          const blend = 1 - Math.max(0, edgeDist) / 4;
+          if (isNight) {
+            fogData[i] = 34; fogData[i + 1] = 46; fogData[i + 2] = 64; fogData[i + 3] = Math.round(180 + blend * 75);
+          } else {
+            fogData[i] = 240; fogData[i + 1] = 246; fogData[i + 2] = 250; fogData[i + 3] = Math.round(120 + blend * 135);
+          }
+          continue;
+        }
+
+        if (state === 0) {
+          // Unexplored: dark shadowy veil directly on the ground until troops walk through
+          fogData[i] = 10; fogData[i + 1] = 12; fogData[i + 2] = 18; fogData[i + 3] = 224;
+        } else if (state === 1) {
+          // Explored (previously visited by our troops): dark shadow is GONE, soft white light remains!
+          if (isNight) {
+            fogData[i] = 210; fogData[i + 1] = 225; fogData[i + 2] = 245; fogData[i + 3] = 44;
+          } else {
+            fogData[i] = 248; fogData[i + 1] = 252; fogData[i + 2] = 255; fogData[i + 3] = 64;
+          }
+        } else {
+          // Currently visible: crystal clear bright light
+          fogData[i] = 255; fogData[i + 1] = 255; fogData[i + 2] = 255; fogData[i + 3] = 0;
+        }
+      }
+    }
+    fogTex.needsUpdate = true;
+
+    // Show/hide enemy buildings & units based on Fog of War (allies share vision!)
+    S.data.buildings.forEach(b => {
+      const m = buildingMeshes.get(b.id);
+      if (!m) return;
+      if (S.isAllied(b.owner, S.data.playerFactionId)) {
+        m.visible = true;
+      } else {
+        m.visible = S.isTileExplored(b.gx, b.gz);
+      }
+    });
+    S.data.units.forEach(u => {
+      const m = unitMeshes.get(u.id);
+      if (!m) return;
+      if (S.isAllied(u.owner, S.data.playerFactionId)) {
+        m.visible = true;
+      } else {
+        const g = C.worldToGrid(u.x, u.z);
+        m.visible = S.isTileVisible(g.gx, g.gz);
+      }
+    });
   }
 
   function buildTerrainAndInstancedProps() {
@@ -153,32 +348,38 @@ KON.Engine = (function () {
     const ts = C.TILE_SIZE;
     const worldSpan = N * ts;
 
-    // Under-slab earth base
+    // Flush earth under-slab so no sharp cliff juts beyond the white mist skirt
     const baseSlab = new THREE.Mesh(
-      new THREE.BoxGeometry(worldSpan + 4, 1.8, worldSpan + 4),
-      new THREE.MeshStandardMaterial({ color: 0x3A2C21, roughness: 0.95 })
+      new THREE.BoxGeometry(worldSpan, 1.8, worldSpan),
+      new THREE.MeshStandardMaterial({ color: 0x3F4F35, roughness: 0.96 })
     );
-    baseSlab.position.y = -0.92;
+    baseSlab.position.y = -1.05;
     baseSlab.receiveShadow = true;
     worldGroup.add(baseSlab);
 
-    // Invisible raycast plane
-    groundPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(worldSpan, worldSpan),
-      new THREE.MeshBasicMaterial({ visible: false })
-    );
-    groundPlane.rotation.x = -Math.PI / 2;
+    // Subdivided raycast ground matching uneven terrain height
+    const gGeo = new THREE.PlaneGeometry(worldSpan, worldSpan, N, N);
+    gGeo.rotateX(-Math.PI / 2);
+    const gPos = gGeo.attributes.position;
+    for (let i = 0; i < gPos.count; i++) {
+      const wx = gPos.getX(i);
+      const wz = gPos.getZ(i);
+      gPos.setY(i, S.getHeightAt(wx, wz));
+    }
+    gGeo.computeVertexNormals();
+    groundPlane = new THREE.Mesh(gGeo, new THREE.MeshBasicMaterial({ visible: false }));
     worldGroup.add(groundPlane);
 
-    // Subtle tile grid lines
+    // Subtle tile grid overlay
     gridLines = new THREE.GridHelper(worldSpan, N, 0xDFBA59, 0x6F624D);
-    gridLines.position.y = 0.035;
-    gridLines.material.opacity = 0.13;
+    gridLines.position.y = 0.28;
+    gridLines.material.opacity = 0.08;
     gridLines.material.transparent = true;
     worldGroup.add(gridLines);
 
-    // InstancedMesh 42x42 Terrain Tiles
-    const tileGeo = new THREE.BoxGeometry(ts - 0.03, 0.14, ts - 0.03);
+    // InstancedMesh 54x54 Solid Uneven Terrain Blocks (no gaps between hills!)
+    const tileH = 2.4;
+    const tileGeo = new THREE.BoxGeometry(ts - 0.02, tileH, ts - 0.02);
     const tileMat = new THREE.MeshStandardMaterial({
       color: 0xFFFFFF,
       roughness: 0.88,
@@ -200,32 +401,30 @@ KON.Engine = (function () {
       for (let x = 0; x < N; x++) {
         const tile = S.data.grid[z][x];
         const wp = C.gridToWorld(x, z);
-        let yPos = -0.05;
+        const topY = tile.elev;
+        const centerY = topY - tileH * 0.5;
 
         if (tile.terrain === 'water' || tile.terrain === 'bridge') {
-          yPos = -0.34;
           color.setHex(0x214C5A);
         } else if (tile.terrain === 'court') {
-          yPos = -0.03;
           color.setHex((x + z) % 2 === 0 ? 0x99805E : 0x8F7655);
         } else if (tile.terrain === 'paddy') {
-          yPos = -0.08;
           color.setHex(0x4E7538);
-          paddyPositions.push(wp);
+          paddyPositions.push({ x: wp.x, y: topY, z: wp.z });
         } else if (tile.terrain === 'gold') {
-          yPos = -0.02;
           color.setHex(0x6D6A5E);
-          goldPositions.push(wp);
+          goldPositions.push({ x: wp.x, y: topY, z: wp.z });
         } else if (tile.terrain === 'forest') {
-          yPos = -0.04;
           color.setHex(0x3F5531);
-          treePositions.push(wp);
+          treePositions.push({ x: wp.x, y: topY, z: wp.z });
         } else {
-          const jitter = ((x * 7 + z * 13) % 5) * 0.015;
-          color.setHex(0x4F683E).offsetHSL(0, 0, jitter - 0.03);
+          // Higher hills shift slightly warmer/rockier olive for crisp readable elevation!
+          const jitter = ((x * 7 + z * 13) % 5) * 0.012;
+          const elevTint = Math.min(0.14, topY * 0.06);
+          color.setHex(0x4F683E).offsetHSL(-elevTint * 0.25, -elevTint * 0.4, jitter - 0.02 + elevTint * 0.5);
         }
 
-        dummy.position.set(wp.x, yPos, wp.z);
+        dummy.position.set(wp.x, centerY, wp.z);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
@@ -238,22 +437,22 @@ KON.Engine = (function () {
     tilesIM.instanceColor.needsUpdate = true;
     worldGroup.add(tilesIM);
 
-    // Shimmering river water plane (slightly recessed below land)
+    // Shimmering river water plane
     const waterMat = new THREE.MeshStandardMaterial({
       color: 0x2F7085,
       roughness: 0.14,
       metalness: 0.38,
       transparent: true,
-      opacity: 0.78
+      opacity: 0.80
     });
     const waterPlane = new THREE.Mesh(new THREE.PlaneGeometry(worldSpan, worldSpan), waterMat);
     waterPlane.rotation.x = -Math.PI / 2;
-    waterPlane.position.y = -0.09;
+    waterPlane.position.y = -0.06;
     waterPlane.name = 'riverWater';
     worldGroup.add(waterPlane);
 
-    // Build wooden bridges across the river at z=19..20 and z=30..31
-    [19, 30].forEach(bz => {
+    // Three wooden bridges across the river (z=11, 26, 40)
+    [11, 26, 40].forEach(bz => {
       let minX = N, maxX = -1;
       for (let x = 0; x < N; x++) {
         if (S.data.grid[bz][x].terrain === 'bridge') {
@@ -267,7 +466,7 @@ KON.Engine = (function () {
         const pRight = C.gridToWorld(maxX, bz);
         const pBot = C.gridToWorld(minX, bz + 1);
         const bridge = M.createBridgeMesh(wTiles);
-        bridge.position.set((pLeft.x + pRight.x) * 0.5, 0, (pLeft.z + pBot.z) * 0.5);
+        bridge.position.set((pLeft.x + pRight.x) * 0.5, 0.08, (pLeft.z + pBot.z) * 0.5);
         worldGroup.add(bridge);
       }
     });
@@ -276,13 +475,13 @@ KON.Engine = (function () {
     S.data.fishSpots.forEach((fs, k) => {
       const wp = C.gridToWorld(fs.gx, fs.gz);
       const fm = M.createFishSpotMesh();
-      fm.position.set(wp.x, 0, wp.z);
+      fm.position.set(wp.x, 0.04, wp.z);
       fm.userData.phase = k * 1.1;
       worldGroup.add(fm);
       fishMeshes.push(fm);
     });
 
-    // Instanced Trees
+    // Instanced Trees seated precisely on uneven tile elevation
     if (treePositions.length > 0) {
       const trunkCount = treePositions.length * 2;
       const trunkGeo = new THREE.CylinderGeometry(0.08, 0.14, 1.35, 5);
@@ -301,20 +500,20 @@ KON.Engine = (function () {
           const ox = ((k * 37 + sub * 19) % 10 - 5) * 0.09;
           const oz = ((k * 53 + sub * 29) % 10 - 5) * 0.09;
           const hScale = 0.82 + ((k + sub * 3) % 5) * 0.13;
-          dummy.position.set(wp.x + ox, 0.62 * hScale, wp.z + oz);
+          dummy.position.set(wp.x + ox, wp.y + 0.62 * hScale, wp.z + oz);
           dummy.rotation.set(0, k + sub, 0);
           dummy.scale.set(hScale, hScale, hScale);
           dummy.updateMatrix();
           trunkIM.setMatrixAt(ti++, dummy.matrix);
 
-          dummy.position.set(wp.x + ox, 1.35 * hScale, wp.z + oz);
+          dummy.position.set(wp.x + ox, wp.y + 1.35 * hScale, wp.z + oz);
           dummy.scale.set(hScale * 1.05, hScale * 0.95, hScale * 1.05);
           dummy.updateMatrix();
           crownIM.setMatrixAt(ci, dummy.matrix);
           color.setHex(sub === 0 ? 0x3C5E32 : 0x4C733B);
           crownIM.setColorAt(ci++, color);
 
-          dummy.position.set(wp.x + ox, 1.95 * hScale, wp.z + oz);
+          dummy.position.set(wp.x + ox, wp.y + 1.95 * hScale, wp.z + oz);
           dummy.scale.set(hScale * 0.72, hScale * 0.82, hScale * 0.72);
           dummy.updateMatrix();
           crownIM.setMatrixAt(ci, dummy.matrix);
@@ -328,7 +527,7 @@ KON.Engine = (function () {
       worldGroup.add(trunkIM, crownIM);
     }
 
-    // Instanced Rice Paddies
+    // Instanced Rice Paddies seated on uneven tile elevation
     if (paddyPositions.length > 0) {
       const stalkGeo = new THREE.BoxGeometry(0.18, 0.42, 0.18);
       const stalkMat = new THREE.MeshStandardMaterial({ color: 0x7BA13E, roughness: 0.86, flatShading: true });
@@ -337,7 +536,7 @@ KON.Engine = (function () {
       paddyPositions.forEach((wp, k) => {
         for (let rz = -1; rz <= 1; rz++) {
           for (let rx = -1; rx <= 1; rx++) {
-            dummy.position.set(wp.x + rx * 0.52, 0.15, wp.z + rz * 0.52);
+            dummy.position.set(wp.x + rx * 0.52, wp.y + 0.16, wp.z + rz * 0.52);
             dummy.rotation.set(0, ((k + rx + rz) % 4) * 0.4, 0);
             const hs = 0.75 + ((k + rx * 2 + rz * 3) & 3) * 0.14;
             dummy.scale.set(1, hs, 1);
@@ -353,7 +552,7 @@ KON.Engine = (function () {
       worldGroup.add(stalkIM);
     }
 
-    // Instanced Gold / Andesite Ore Mines
+    // Instanced Gold Ore Mines seated on uneven tile elevation
     if (goldPositions.length > 0) {
       const rockGeo = new THREE.DodecahedronGeometry(0.58, 0);
       const rockMat = new THREE.MeshStandardMaterial({ color: P.andesite, roughness: 0.82, metalness: 0.15, flatShading: true });
@@ -367,7 +566,7 @@ KON.Engine = (function () {
       let ri = 0, vi = 0;
       goldPositions.forEach((wp, k) => {
         for (let r = 0; r < 2; r++) {
-          dummy.position.set(wp.x + (r === 0 ? -0.22 : 0.28), r === 0 ? 0.42 : 0.28, wp.z + (r === 0 ? 0.1 : -0.24));
+          dummy.position.set(wp.x + (r === 0 ? -0.22 : 0.28), wp.y + (r === 0 ? 0.42 : 0.28), wp.z + (r === 0 ? 0.1 : -0.24));
           dummy.rotation.set(k * 0.5, r * 1.1, k * 0.3);
           const sc = r === 0 ? 1.05 : 0.72;
           dummy.scale.set(sc, sc * 0.85, sc);
@@ -375,7 +574,7 @@ KON.Engine = (function () {
           rockIM.setMatrixAt(ri++, dummy.matrix);
         }
         for (let v = 0; v < 3; v++) {
-          dummy.position.set(wp.x + (v - 1) * 0.32, 0.45 + (v % 2) * 0.18, wp.z + (v === 1 ? 0.28 : -0.18));
+          dummy.position.set(wp.x + (v - 1) * 0.32, wp.y + 0.45 + (v % 2) * 0.18, wp.z + (v === 1 ? 0.28 : -0.18));
           dummy.rotation.set(v, k, 0.5);
           dummy.scale.set(1, 1, 1);
           dummy.updateMatrix();
@@ -387,38 +586,29 @@ KON.Engine = (function () {
       worldGroup.add(rockIM, veinIM);
     }
 
-    // Distant volcanic hills framing the wider 42x42 border
+    // Distant volcanic hills framing the 54x54 archipelago
     const hillMat = new THREE.MeshStandardMaterial({ color: 0x3A4A36, roughness: 0.96, flatShading: true });
     [
-      [-56, -48, 28, 20],
-      [48, -54, 32, 24],
-      [58, 22, 24, 16],
-      [-58, 24, 26, 15],
-      [8, -58, 24, 18]
+      [-72, -62, 34, 24], [64, -70, 38, 28], [76, 28, 28, 18],
+      [-76, 30, 30, 17], [10, -76, 28, 22], [12, 76, 26, 16]
     ].forEach(([hx, hz, r, h]) => {
       const hill = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), hillMat);
-      hill.position.set(hx, h * 0.42 - 1, hz);
+      hill.position.set(hx, h * 0.4 - 1.5, hz);
       worldGroup.add(hill);
     });
   }
 
   function buildRainSystem() {
-    const count = 1100;
+    const count = 1200;
     const positions = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      positions[i * 3] = (Math.random() - 0.5) * 86;
-      positions[i * 3 + 1] = Math.random() * 28;
-      positions[i * 3 + 2] = (Math.random() - 0.5) * 86;
+      positions[i * 3] = (Math.random() - 0.5) * 108;
+      positions[i * 3 + 1] = Math.random() * 30;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 108;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const mat = new THREE.PointsMaterial({
-      color: 0xA8C8E8,
-      size: 0.24,
-      transparent: true,
-      opacity: 0.72,
-      depthWrite: false
-    });
+    const mat = new THREE.PointsMaterial({ color: 0xA8C8E8, size: 0.24, transparent: true, opacity: 0.72, depthWrite: false });
     rainPoints = new THREE.Points(geo, mat);
     rainPoints.visible = false;
     scene.add(rainPoints);
@@ -426,29 +616,15 @@ KON.Engine = (function () {
 
   function buildTacticalCursor() {
     tacticalCursor = new THREE.Group();
-    tacticalCursor.position.set(0, 0.09, 0);
-
-    const arcMat = new THREE.MeshBasicMaterial({
-      color: P.goldBright,
-      transparent: true,
-      opacity: 0.85,
-      side: THREE.DoubleSide,
-      depthWrite: false
-    });
+    const arcMat = new THREE.MeshBasicMaterial({ color: P.goldBright, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false });
     for (let i = 0; i < 4; i++) {
       const arcGeo = new THREE.RingGeometry(0.66, 0.78, 8, 1, i * (Math.PI / 2) + 0.18, Math.PI / 2 - 0.36);
       arcGeo.rotateX(-Math.PI / 2);
-      const seg = new THREE.Mesh(arcGeo, arcMat);
-      tacticalCursor.add(seg);
+      tacticalCursor.add(new THREE.Mesh(arcGeo, arcMat));
     }
     const dotGeo = new THREE.CircleGeometry(0.11, 12);
     dotGeo.rotateX(-Math.PI / 2);
-    const dot = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({
-      color: 0xFFF2C6,
-      transparent: true,
-      opacity: 0.9,
-      depthWrite: false
-    }));
+    const dot = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ color: 0xFFF2C6, transparent: true, opacity: 0.9, depthWrite: false }));
     dot.position.y = 0.01;
     tacticalCursor.add(dot);
     tacticalCursor.visible = false;
@@ -456,31 +632,21 @@ KON.Engine = (function () {
 
     const pingGeo = new THREE.RingGeometry(0.32, 0.48, 22);
     pingGeo.rotateX(-Math.PI / 2);
-    cmdPing = new THREE.Mesh(
-      pingGeo,
-      new THREE.MeshBasicMaterial({
-        color: 0x7FE07F,
-        transparent: true,
-        opacity: 0.9,
-        side: THREE.DoubleSide,
-        depthWrite: false
-      })
-    );
-    cmdPing.position.y = 0.11;
+    cmdPing = new THREE.Mesh(pingGeo, new THREE.MeshBasicMaterial({ color: 0x7FE07F, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
     cmdPing.visible = false;
     scene.add(cmdPing);
   }
 
   function showCursorAt(x, z) {
     if (!tacticalCursor) return;
-    tacticalCursor.position.set(x, 0.09, z);
+    tacticalCursor.position.set(x, S.getHeightAt(x, z) + 0.12, z);
     tacticalCursor.visible = true;
     cursorPulse = 0.32;
   }
 
   function showCommandPing(x, z, isAttack) {
     if (!cmdPing) return;
-    cmdPing.position.set(x, 0.11, z);
+    cmdPing.position.set(x, S.getHeightAt(x, z) + 0.14, z);
     cmdPing.material.color.setHex(isAttack ? 0xEE5C46 : 0x7CE682);
     cmdPing.scale.set(0.5, 0.5, 0.5);
     cmdPing.material.opacity = 0.95;
@@ -491,62 +657,45 @@ KON.Engine = (function () {
   function applyEnvironment() {
     const isNight = S.data.env.time === 'malam';
     const isRain = S.data.env.weather === 'hujan';
-
     document.body.classList.toggle('mode-night', isNight);
     document.body.classList.toggle('mode-rain', isRain);
 
+    let mistColor = 0xEEF3F6;
     if (!isNight && !isRain) {
-      scene.background.setHex(0xA8C6D6);
-      scene.fog.color.setHex(0xB4CAD4);
-      scene.fog.density = 0.0072;
-      sunLight.color.setHex(0xFFE7B8);
-      sunLight.intensity = 1.85;
-      hemiLight.color.setHex(0xE8F2FA);
-      hemiLight.groundColor.setHex(0x6E593C);
-      hemiLight.intensity = 0.75;
-      moonLight.intensity = 0.0;
-      renderer.toneMappingExposure = 1.1;
+      mistColor = 0xEEF3F6;
+      scene.background.setHex(mistColor); scene.fog.color.setHex(mistColor); scene.fog.density = 0.0112;
+      sunLight.color.setHex(0xFFE7B8); sunLight.intensity = 1.85;
+      hemiLight.color.setHex(0xF4F9FD); hemiLight.groundColor.setHex(0x7A6648); hemiLight.intensity = 0.84;
+      moonLight.intensity = 0.0; renderer.toneMappingExposure = 1.12;
     } else if (!isNight && isRain) {
-      scene.background.setHex(0x5E707D);
-      scene.fog.color.setHex(0x617380);
-      scene.fog.density = 0.017;
-      sunLight.color.setHex(0xB8C8D4);
-      sunLight.intensity = 0.65;
-      hemiLight.color.setHex(0x9CB0C0);
-      hemiLight.groundColor.setHex(0x3B403A);
-      hemiLight.intensity = 0.62;
-      moonLight.intensity = 0.0;
-      renderer.toneMappingExposure = 0.96;
+      mistColor = 0xCBD6DE;
+      scene.background.setHex(mistColor); scene.fog.color.setHex(mistColor); scene.fog.density = 0.0168;
+      sunLight.color.setHex(0xC2D1DC); sunLight.intensity = 0.72;
+      hemiLight.color.setHex(0xAFC1CE); hemiLight.groundColor.setHex(0x464B44); hemiLight.intensity = 0.68;
+      moonLight.intensity = 0.0; renderer.toneMappingExposure = 0.98;
     } else if (isNight && !isRain) {
-      scene.background.setHex(0x131D30);
-      scene.fog.color.setHex(0x162238);
-      scene.fog.density = 0.013;
-      sunLight.intensity = 0.12;
-      hemiLight.color.setHex(0x4E6899);
-      hemiLight.groundColor.setHex(0x1A1820);
-      hemiLight.intensity = 0.36;
-      moonLight.intensity = 0.78;
-      renderer.toneMappingExposure = 0.95;
+      mistColor = 0x222E40;
+      scene.background.setHex(mistColor); scene.fog.color.setHex(mistColor); scene.fog.density = 0.014;
+      sunLight.intensity = 0.14;
+      hemiLight.color.setHex(0x5E78AA); hemiLight.groundColor.setHex(0x1E1C26); hemiLight.intensity = 0.42;
+      moonLight.intensity = 0.84; renderer.toneMappingExposure = 0.98;
     } else {
-      scene.background.setHex(0x0D1422);
-      scene.fog.color.setHex(0x101926);
-      scene.fog.density = 0.020;
-      sunLight.intensity = 0.05;
-      hemiLight.color.setHex(0x394E70);
-      hemiLight.groundColor.setHex(0x121218);
-      hemiLight.intensity = 0.28;
-      moonLight.intensity = 0.55;
-      renderer.toneMappingExposure = 0.92;
+      mistColor = 0x16202E;
+      scene.background.setHex(mistColor); scene.fog.color.setHex(mistColor); scene.fog.density = 0.019;
+      sunLight.intensity = 0.06;
+      hemiLight.color.setHex(0x445B7E); hemiLight.groundColor.setHex(0x14161D); hemiLight.intensity = 0.34;
+      moonLight.intensity = 0.60; renderer.toneMappingExposure = 0.95;
     }
+    if (edgeMistMat) edgeMistMat.color.setHex(mistColor);
+    if (outerMistMat) outerMistMat.color.setHex(mistColor);
+    updateFogVisuals();
 
     rainPoints.visible = isRain;
-
     const terrainTiles = worldGroup.getObjectByName('terrainTiles');
     if (terrainTiles) {
       terrainTiles.material.roughness = isRain ? 0.38 : 0.88;
       terrainTiles.material.metalness = isRain ? 0.16 : 0.04;
     }
-
     const torchIntensity = isNight ? 2.8 : isRain ? 0.7 : 0.0;
     for (let i = 0; i < torchRefs.length; i++) {
       torchRefs[i].torchLight.intensity = torchIntensity;
@@ -557,12 +706,7 @@ KON.Engine = (function () {
   function registerTorches(mesh) {
     if (!mesh.userData.torches) return;
     mesh.userData.torches.forEach(t => {
-      torchRefs.push({
-        buildingId: mesh.userData.entityId,
-        torchLight: t.userData.torchLight,
-        flame: t.userData.flame,
-        phase: Math.random() * Math.PI * 2
-      });
+      torchRefs.push({ buildingId: mesh.userData.entityId, torchLight: t.userData.torchLight, flame: t.userData.flame, phase: Math.random() * Math.PI * 2 });
     });
   }
 
@@ -572,7 +716,8 @@ KON.Engine = (function () {
 
   function spawnBuildingMesh(b) {
     const mesh = M.createBuildingMesh(b.type, b.owner, b.level);
-    mesh.position.set(b.x, 0, b.z);
+    const by = S.getHeightAt(b.x, b.z);
+    mesh.position.set(b.x, by, b.z);
     mesh.rotation.y = (b.rot || 0) * (Math.PI / 2);
     mesh.userData.entityKind = 'building';
     mesh.userData.entityId = b.id;
@@ -584,22 +729,26 @@ KON.Engine = (function () {
 
   function rebuildBuildingMesh(b) {
     const old = buildingMeshes.get(b.id);
-    if (old) {
-      unregisterTorchesForBuilding(b.id);
-      worldGroup.remove(old);
-      buildingMeshes.delete(b.id);
-    }
+    if (old) { unregisterTorchesForBuilding(b.id); worldGroup.remove(old); buildingMeshes.delete(b.id); }
     spawnBuildingMesh(b);
   }
 
   function spawnUnitMesh(u) {
-    const wTier = u.owner === C.PLAYER_ID ? S.data.factionTech.senjata : 1;
+    const wTier = u.owner === S.data.playerFactionId ? S.data.factionTech.senjata : 1;
     const mesh = M.createUnitMesh(u.type, u.owner, wTier);
-    mesh.position.set(u.x, u.isWater ? 0.04 : 0, u.z);
+    const uy = u.isWater ? 0.04 : S.getHeightAt(u.x, u.z);
+    mesh.position.set(u.x, uy, u.z);
     mesh.userData.entityKind = 'unit';
     mesh.userData.entityId = u.id;
     worldGroup.add(mesh);
     unitMeshes.set(u.id, mesh);
+  }
+
+  function invalidateUnitPaths() {
+    S.data.units.forEach(u => {
+      u.path = [];
+      u.pathTargetKey = '';
+    });
   }
 
   function setBuildMode(type) {
@@ -609,46 +758,28 @@ KON.Engine = (function () {
       controls.enabled = true;
       hideMarqueeBox();
     }
-    if (ghostMesh) {
-      scene.remove(ghostMesh);
-      ghostMesh = null;
-      ghostMat = null;
-      ghostType = null;
-    }
-
-    gridLines.material.opacity = type ? 0.36 : 0.13;
+    if (ghostMesh) { scene.remove(ghostMesh); ghostMesh = null; ghostMat = null; ghostType = null; }
+    gridLines.material.opacity = type ? 0.30 : 0.08;
 
     if (type) {
       ghostType = type;
-      const preview = M.createBuildingMesh(type, C.PLAYER_ID, S.getBuildingTier(type));
-      ghostMat = new THREE.MeshStandardMaterial({
-        color: 0x62C96B,
-        transparent: true,
-        opacity: 0.48,
-        roughness: 0.5
-      });
+      const preview = M.createBuildingMesh(type, S.data.playerFactionId, S.getBuildingTier(type));
+      ghostMat = new THREE.MeshStandardMaterial({ color: 0x62C96B, transparent: true, opacity: 0.48, roughness: 0.5 });
       preview.traverse(child => {
-        if (child.isMesh && !child.userData.isTorch) {
-          child.material = ghostMat;
-          child.castShadow = false;
-        }
+        if (child.isMesh && !child.userData.isTorch) { child.material = ghostMat; child.castShadow = false; }
       });
       preview.userData.torches = [];
       scene.add(preview);
       ghostMesh = preview;
-      ghostMesh.rotation.y = (S.data.buildRot || 0) * (Math.PI / 2);
       updateGhostAt(S.data.ghostTile.gx, S.data.ghostTile.gz);
       if (type === 'dermaga' && onToast) onToast('Letakkan Dermaga di tepi sungai!');
     }
-
     if (onUiSync) onUiSync();
   }
 
   function rotateBuild() {
     S.data.buildRot = S.data.buildRot ? 0 : 1;
-    if (ghostMesh) {
-      ghostMesh.rotation.y = S.data.buildRot * (Math.PI / 2);
-    }
+    if (ghostMesh) ghostMesh.rotation.y = S.data.buildRot * (Math.PI / 2);
     if (KON.Audio) KON.Audio.play('click');
     haptic(10);
     if (onToast) onToast(S.data.buildRot === 0 ? 'Arah: Timur–Barat' : 'Arah: Utara–Selatan');
@@ -662,55 +793,40 @@ KON.Engine = (function () {
     const clampedZ = Math.max(0, Math.min(C.GRID_SIZE - fp, gz));
     const valid = S.canPlaceBuilding(ghostType, clampedX, clampedZ);
     S.data.ghostTile = { gx: clampedX, gz: clampedZ, valid };
-
     const wc = C.gridToWorld(clampedX, clampedZ);
-    ghostMesh.position.set(
-      wc.x + (fp - 1) * C.TILE_SIZE * 0.5,
-      0.04,
-      wc.z + (fp - 1) * C.TILE_SIZE * 0.5
-    );
-    ghostMesh.rotation.y = (ghostType === 'tembok' || ghostType === 'gerbang')
-      ? (S.data.buildRot || 0) * (Math.PI / 2)
-      : 0;
+    const wx = wc.x + (fp - 1) * C.TILE_SIZE * 0.5;
+    const wz = wc.z + (fp - 1) * C.TILE_SIZE * 0.5;
+    ghostMesh.position.set(wx, S.getHeightAt(wx, wz) + 0.05, wz);
+    ghostMesh.rotation.y = (ghostType === 'tembok' || ghostType === 'gerbang') ? (S.data.buildRot || 0) * (Math.PI / 2) : 0;
     ghostMat.color.setHex(valid ? 0x62C96B : 0xD95745);
   }
 
   function confirmBuild() {
-    if (S.data.gameOver) return false;
+    if (!S.data.started || S.data.gameOver || S.data.victory) return false;
     const type = S.data.buildMode;
     if (!type) return false;
     const def = C.BUILDINGS[type];
     const { gx, gz, valid } = S.data.ghostTile;
     if (!valid) {
-      if (onToast) onToast(type === 'dermaga' ? 'Dermaga harus di tanah tepi sungai!' : 'Lokasi terhalang! Pilih tile tanah kosong.');
+      if (onToast) onToast(type === 'dermaga' ? 'Dermaga harus di tanah tepi sungai!' : 'Lokasi terhalang! Pilih tanah kosong.');
       return false;
     }
     if (!S.canAfford(def.cost)) {
       if (onToast) onToast('Sumber daya tidak cukup untuk ' + def.name);
       return false;
     }
-
     const rot = (type === 'tembok' || type === 'gerbang') ? (S.data.buildRot || 0) : 0;
     S.spend(def.cost);
-    KON.Network.emit('build_place', {
-      buildingType: type,
-      gx,
-      gz,
-      rot,
-      tier: S.getBuildingTier(type)
-    });
+    KON.Network.emit('build_place', { playerId: S.data.playerFactionId, buildingType: type, gx, gz, rot, tier: S.getBuildingTier(type) });
     haptic(25);
-    if (type !== 'tembok') {
-      setBuildMode(null);
-    } else {
-      updateGhostAt(rot === 0 ? gx + 1 : gx, rot === 1 ? gz + 1 : gz);
-    }
+    if (type !== 'tembok') setBuildMode(null);
+    else updateGhostAt(rot === 0 ? gx + 1 : gx, rot === 1 ? gz + 1 : gz);
     if (onUiSync) onUiSync();
     return true;
   }
 
   function trainUnit(unitType, preferredBuildingId) {
-    if (S.data.gameOver) return;
+    if (!S.data.started || S.data.gameOver || S.data.victory) return;
     const def = C.UNITS[unitType];
     if (!def) return;
     const unlock = S.isUnitUnlocked(unitType);
@@ -718,9 +834,10 @@ KON.Engine = (function () {
       if (onToast) onToast(def.name + ' terkunci — ' + unlock.reason + '!');
       return;
     }
-    const pop = S.getPopulation();
+    const pid = S.data.playerFactionId;
+    const pop = S.getPopulation(pid);
     if (pop.used >= pop.cap) {
-      if (onToast) onToast('Kapasitas populasi penuh! Bangun Bale Warga.');
+      if (onToast) onToast('Populasi penuh! Bangun Rumah atau berhentikan pekerja.');
       return;
     }
     if (!S.canAfford(def.cost)) {
@@ -728,31 +845,58 @@ KON.Engine = (function () {
       return;
     }
     const spawnBuilding =
-      (preferredBuildingId && S.data.buildings.find(b => b.id === preferredBuildingId && b.owner === C.PLAYER_ID)) ||
-      S.data.buildings.find(b => b.owner === C.PLAYER_ID && b.type === def.spawnAt) ||
-      (!def.isWater ? S.data.buildings.find(b => b.owner === C.PLAYER_ID && b.type === 'pendopo') : null);
-
+      (preferredBuildingId && S.data.buildings.find(b => b.id === preferredBuildingId && b.owner === pid)) ||
+      S.data.buildings.find(b => b.owner === pid && b.type === def.spawnAt) ||
+      (!def.isWater ? S.data.buildings.find(b => b.owner === pid && b.type === 'pendopo') : null);
     if (!spawnBuilding) {
-      if (onToast) onToast('Bangun ' + C.BUILDINGS[def.spawnAt].name + (def.isWater ? ' di tepi sungai!' : ' terlebih dahulu!'));
+      if (onToast) onToast('Bangun ' + C.BUILDINGS[def.spawnAt].name + (def.isWater ? ' di tepi sungai!' : ' dulu!'));
       return;
     }
-
     S.spend(def.cost);
-    KON.Network.emit('spawn_unit', {
-      unitType,
-      buildingId: spawnBuilding.id
-    });
+    KON.Network.emit('spawn_unit', { playerId: pid, unitType, buildingId: spawnBuilding.id });
     haptic(18);
     if (onUiSync) onUiSync();
   }
 
+  function demolishSelected() {
+    if (!S.data.started || S.data.gameOver || S.data.victory) return;
+    const pid = S.data.playerFactionId;
+    // Dismiss selected player units
+    const selUnits = getSelectedPlayerUnits();
+    if (selUnits.length > 0) {
+      selUnits.forEach(u => {
+        u.hp = 0;
+        FX.spawnCombatEffect('dust', { x: u.x, y: S.getHeightAt(u.x, u.z) + 0.4, z: u.z });
+      });
+      if (KON.Audio) KON.Audio.play('click');
+      if (onToast) onToast(selUnits.length + ' unit dibubarkan — slot populasi bertambah!');
+      S.data.selectedUnitIds = [];
+      S.data.selection = null;
+      if (onUiSync) onUiSync();
+      return;
+    }
+    // Demolish selected player building
+    if (S.data.selection && S.data.selection.kind === 'building') {
+      const b = S.data.buildings.find(x => x.id === S.data.selection.id && x.owner === pid && x.hp > 0);
+      if (b) {
+        b.hp = 0;
+        FX.spawnCombatEffect('explosion', { x: b.x, y: b.y + 0.5, z: b.z });
+        if (KON.Audio) KON.Audio.play('cannon');
+        if (onToast) onToast(C.BUILDINGS[b.type].name + ' dihancurkan!');
+        S.data.selection = null;
+        invalidateUnitPaths();
+        if (onUiSync) onUiSync();
+      }
+    }
+  }
+
   function upgradeTech(techId) {
-    if (S.data.gameOver) return;
+    if (!S.data.started || S.data.gameOver || S.data.victory) return;
     const tech = C.TECHS[techId];
     if (!tech) return;
     const curLvl = S.data.factionTech[techId];
     if (curLvl >= 3) {
-      if (onToast) onToast(tech.name + ' sudah mencapai Tingkat Maksimal!');
+      if (onToast) onToast(tech.name + ' sudah maksimal!');
       return;
     }
     const nextTier = tech.tiers[curLvl];
@@ -761,98 +905,104 @@ KON.Engine = (function () {
       return;
     }
     S.spend(nextTier.cost);
-    KON.Network.emit('tech_upgraded', {
-      techId,
-      level: nextTier.level,
-      label: nextTier.label
-    });
+    KON.Network.emit('tech_upgraded', { techId, level: nextTier.level, label: nextTier.label });
     haptic(40);
+    if (onUiSync) onUiSync();
+  }
+
+  function toggleAlliance(targetKid) {
+    const pid = S.data.playerFactionId;
+    if (!targetKid || targetKid === pid || !S.data.factions[targetKid]) return;
+    const currentlyAllied = S.isAllied(pid, targetKid);
+    S.setAlliance(pid, targetKid, !currentlyAllied);
+    S.updateFogOfWar();
+    updateFogVisuals();
+    invalidateUnitPaths();
+    if (KON.Audio) KON.Audio.play('select');
+    if (onToast) onToast(!currentlyAllied
+      ? 'Aliansi terjalin dengan ' + C.KINGDOMS[targetKid].name + '!'
+      : 'Perang diumumkan terhadap ' + C.KINGDOMS[targetKid].name + '!');
     if (onUiSync) onUiSync();
   }
 
   function toggleTime() {
     S.data.env.time = S.data.env.time === 'siang' ? 'malam' : 'siang';
-    applyEnvironment();
-    haptic(12);
-    if (onToast) onToast(S.data.env.time === 'malam' ? 'Malam tiba — obor kerajaan menyala' : 'Siang cerah — matahari Nusantara');
+    applyEnvironment(); haptic(12);
+    if (onToast) onToast(S.data.env.time === 'malam' ? 'Malam tiba — obor menyala' : 'Siang cerah — Nusantara');
     if (onUiSync) onUiSync();
   }
 
   function toggleWeather() {
     S.data.env.weather = S.data.env.weather === 'terik' ? 'hujan' : 'terik';
-    applyEnvironment();
-    haptic(12);
+    applyEnvironment(); haptic(12);
     if (onToast) onToast(S.data.env.weather === 'hujan' ? 'Hujan turun — percikan air aktif' : 'Cuaca terik & kontras');
     if (onUiSync) onUiSync();
   }
 
   function triggerRaidWave() {
-    if (S.data.gameOver) return;
-    S.data.waveCount++;
-    const playerEra = Math.max(
-      S.data.factionTech.istana,
-      S.data.factionTech.senjata,
-      S.data.factionTech.tembok
+    if (!S.data.started || S.data.gameOver || S.data.victory) return;
+    const hostiles = S.data.activeKingdomIds.filter(kid =>
+      kid !== S.data.playerFactionId && !S.data.factions[kid].defeated && S.isHostile(kid, S.data.playerFactionId)
     );
-    const waveLevel = S.data.waveCount;
-    const count = Math.min(12, 2 + Math.floor(waveLevel * 0.9) + (playerEra - 1));
-    const hpMult = 1 + (waveLevel - 1) * 0.12 + (playerEra - 1) * 0.16;
-    const atkMult = 1 + (waveLevel - 1) * 0.08 + (playerEra - 1) * 0.12;
-
-    const spawnCoords = [
-      C.gridToWorld(34, 8), C.gridToWorld(35, 10), C.gridToWorld(36, 12),
-      C.gridToWorld(33, 9), C.gridToWorld(37, 14), C.gridToWorld(32, 7),
-      C.gridToWorld(36, 26), C.gridToWorld(35, 28),
-      // West-bank raiders crossing bridges so warships engage too!
-      C.gridToWorld(6, 18), C.gridToWorld(7, 21), C.gridToWorld(6, 29), C.gridToWorld(8, 31)
-    ];
-    const poolTypes = waveLevel >= 3
-      ? ['tombak', 'pemanah', 'kavaleri', 'tombak', 'pemanah']
-      : ['tombak', 'tombak', 'pemanah'];
-
-    for (let i = 0; i < count; i++) {
-      const sp = spawnCoords[(i + waveLevel) % spawnCoords.length];
-      const u = S.addUnit(poolTypes[i % poolTypes.length], sp.x, sp.z, C.ENEMY_ID);
-      u.maxHp = Math.round(u.maxHp * hpMult);
-      u.hp = u.maxHp;
-      u.attack = Math.round(u.attack * atkMult);
-      u.task = 'attack';
-      spawnUnitMesh(u);
-      FX.spawnCombatEffect('dust', { x: sp.x, y: 0.2, z: sp.z });
+    if (hostiles.length === 0) {
+      if (onToast) onToast('Tidak ada musuh tersisa untuk menyerbu!');
+      return;
     }
+    S.data.waveCount++;
+    const waveLevel = S.data.waveCount;
+    const playerEra = Math.max(S.data.factionTech.istana, S.data.factionTech.senjata, S.data.factionTech.tembok);
+
+    hostiles.forEach(kid => {
+      const base = S.data.buildings.find(b => b.owner === kid && b.hp > 0);
+      if (!base) return;
+      const count = Math.min(6, 1 + Math.floor(waveLevel * 0.65) + Math.floor((playerEra - 1) * 0.6));
+      const hpMult = 1 + (waveLevel - 1) * 0.1 + (playerEra - 1) * 0.14;
+      const atkMult = 1 + (waveLevel - 1) * 0.08 + (playerEra - 1) * 0.1;
+      const pool = waveLevel >= 3 ? ['tombak', 'pemanah', 'kavaleri'] : ['tombak', 'pemanah'];
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const sx = base.x + Math.cos(ang) * 3.5;
+        const sz = base.z + Math.sin(ang) * 3.5;
+        const u = S.addUnit(pool[i % pool.length], sx, sz, kid);
+        u.maxHp = Math.round(u.maxHp * hpMult);
+        u.hp = u.maxHp;
+        u.attack = Math.round(u.attack * atkMult);
+        u.task = 'attack';
+        spawnUnitMesh(u);
+      }
+    });
+
     combatMoodTimer = Math.max(combatMoodTimer, 9.0);
     isUnderAttack = true;
-    if (KON.Audio) {
-      KON.Audio.setMusicMood('battle');
-      KON.Audio.play('horn');
-    }
-    if (onToast) onToast(`Gelombang #${waveLevel} (Lv.${playerEra}): ${count} musuh menyerbu!`);
+    if (KON.Audio) { KON.Audio.setMusicMood('battle'); KON.Audio.play('horn'); }
+    if (onToast) onToast(`Gelombang #${waveLevel}: ${hostiles.length} kerajaan musuh bergerak!`);
     haptic(35);
     if (onUiSync) onUiSync();
   }
 
-  function applyDamage(target, rawDmg) {
+  function applyDamage(target, rawDmg, attackerOwner) {
     if (!target || target.hp <= 0) return;
     let dmg = rawDmg;
-    // Royal armor reduction for player units (makes troops sturdy & not die easily)
-    if (target.owner === C.PLAYER_ID && !target.footprint) {
+    if (target.owner === S.data.playerFactionId && !target.footprint) {
       dmg = Math.max(2, rawDmg * (1 - S.getPlayerArmor()));
     }
     target.hp -= dmg;
-    combatMoodTimer = 7.5;
+    if (target.owner === S.data.playerFactionId || attackerOwner === S.data.playerFactionId) {
+      combatMoodTimer = 7.5;
+    }
   }
 
   function dealSplashDamage(cx, cz, owner, radius, dmg) {
     for (let i = 0; i < S.data.units.length; i++) {
       const u = S.data.units[i];
-      if (u.owner !== owner && u.hp > 0 && Math.hypot(u.x - cx, u.z - cz) <= radius) {
-        applyDamage(u, dmg * 0.72);
+      if (S.isHostile(u.owner, owner) && u.hp > 0 && Math.hypot(u.x - cx, u.z - cz) <= radius) {
+        applyDamage(u, dmg * 0.72, owner);
       }
     }
     for (let i = 0; i < S.data.buildings.length; i++) {
       const b = S.data.buildings[i];
-      if (b.owner !== owner && b.hp > 0 && Math.hypot(b.x - cx, b.z - cz) <= radius + b.footprint) {
-        applyDamage(b, dmg * 0.8);
+      if (S.isHostile(b.owner, owner) && b.hp > 0 && Math.hypot(b.x - cx, b.z - cz) <= radius + b.footprint) {
+        applyDamage(b, dmg * 0.8, owner);
       }
     }
   }
@@ -860,9 +1010,12 @@ KON.Engine = (function () {
   function bindNetworkEvents() {
     KON.Network.on('build_place', msg => {
       if (S.canPlaceBuilding(msg.buildingType, msg.gx, msg.gz)) {
-        const b = S.addBuilding(msg.buildingType, msg.gx, msg.gz, msg.playerId || C.PLAYER_ID, msg.rot || 0);
+        const b = S.addBuilding(msg.buildingType, msg.gx, msg.gz, msg.playerId || S.data.playerFactionId, msg.rot || 0);
         spawnBuildingMesh(b);
-        FX.spawnCombatEffect('build_dust', { x: b.x, y: 0.2, z: b.z });
+        invalidateUnitPaths();
+        S.updateFogOfWar();
+        updateFogVisuals();
+        FX.spawnCombatEffect('build_dust', { x: b.x, y: b.y + 0.2, z: b.z });
         if (KON.Audio) KON.Audio.play('build');
         if (onToast) onToast(C.BUILDINGS[b.type].name + ' didirikan!');
         if (onUiSync) onUiSync();
@@ -870,9 +1023,10 @@ KON.Engine = (function () {
     });
 
     KON.Network.on('spawn_unit', msg => {
+      const pid = msg.playerId || S.data.playerFactionId;
       const src = S.data.buildings.find(b => b.id === msg.buildingId);
       const def = C.UNITS[msg.unitType];
-      let sx = 0, sz = 4;
+      let sx = 0, sz = 0;
       if (def && def.isWater && src) {
         const wt = S.findAdjacentWaterTile(src.gx, src.gz);
         const wp = C.gridToWorld(wt.gx, wt.gz);
@@ -883,48 +1037,56 @@ KON.Engine = (function () {
         sx = src.x + Math.cos(ang) * 2.8;
         sz = src.z + Math.sin(ang) * 2.8;
       }
-      const u = S.addUnit(msg.unitType, sx, sz, msg.playerId || C.PLAYER_ID);
+      const u = S.addUnit(msg.unitType, sx, sz, pid);
       spawnUnitMesh(u);
-      FX.spawnCombatEffect(u.isWater ? 'water_splash' : 'dust', { x: sx, y: 0.2, z: sz });
-
+      FX.spawnCombatEffect(u.isWater ? 'water_splash' : 'dust', { x: sx, y: S.getHeightAt(sx, sz) + 0.2, z: sz });
       if (u.type === 'pekerja') assignNearestResource(u);
-      if (u.type === 'perahu_ikan') assignNearestFishSpot(u);
-      if (u.owner === C.PLAYER_ID && KON.Audio) KON.Audio.play('select');
+      else if (u.type === 'perahu_ikan') assignNearestFishSpot(u);
+      else if (src && src.type === 'barak' && src.rallyX != null && src.rallyZ != null) {
+        u.task = 'move';
+        u.targetPos = {
+          x: src.rallyX + (Math.random() - 0.5) * 1.4,
+          z: src.rallyZ + (Math.random() - 0.5) * 1.4
+        };
+        u.path = [];
+      }
+      if (pid === S.data.playerFactionId && KON.Audio) KON.Audio.play('select');
       if (onToast) onToast(C.UNITS[u.type].name + ' siap bertugas!');
       if (onUiSync) onUiSync();
     });
 
     KON.Network.on('tech_upgraded', msg => {
+      const pid = S.data.playerFactionId;
       S.data.factionTech[msg.techId] = msg.level;
       if (msg.techId === 'tembok') {
         const mult = S.getWallHpMult();
         S.data.buildings.forEach(b => {
-          if (b.owner === C.PLAYER_ID && (b.type === 'tembok' || b.type === 'gerbang' || b.type === 'menara')) {
+          if (b.owner === pid && (b.type === 'tembok' || b.type === 'gerbang' || b.type === 'menara')) {
             b.level = msg.level;
             const ratio = b.hp / b.maxHp;
             b.maxHp = Math.round(C.BUILDINGS[b.type].hp * mult);
             b.hp = Math.round(b.maxHp * ratio);
             rebuildBuildingMesh(b);
-            FX.spawnCombatEffect('upgrade_aura', { x: b.x, y: 0.3, z: b.z });
+            FX.spawnCombatEffect('upgrade_aura', { x: b.x, y: b.y + 0.3, z: b.z });
           }
         });
       } else if (msg.techId === 'istana') {
         const mult = S.getIstanaHpMult();
         S.data.buildings.forEach(b => {
-          if (b.owner === C.PLAYER_ID && (b.type === 'pendopo' || b.type === 'bale' || b.type === 'dermaga')) {
+          if (b.owner === pid && (b.type === 'pendopo' || b.type === 'bale' || b.type === 'dermaga')) {
             b.level = msg.level;
             const ratio = b.hp / b.maxHp;
             b.maxHp = Math.round(C.BUILDINGS[b.type].hp * mult);
             b.hp = Math.round(b.maxHp * ratio);
             rebuildBuildingMesh(b);
-            FX.spawnCombatEffect('upgrade_aura', { x: b.x, y: 0.3, z: b.z });
+            FX.spawnCombatEffect('upgrade_aura', { x: b.x, y: b.y + 0.3, z: b.z });
           }
         });
       } else if (msg.techId === 'senjata') {
         const atkMult = S.getWeaponAtkMult();
         const hpMult = S.getUnitHpMult();
         S.data.units.forEach(u => {
-          if (u.owner === C.PLAYER_ID) {
+          if (u.owner === pid) {
             const def = C.UNITS[u.type];
             const ratio = u.hp / u.maxHp;
             u.attack = Math.round(def.attack * atkMult);
@@ -932,15 +1094,15 @@ KON.Engine = (function () {
             u.hp = Math.min(u.maxHp, Math.round(u.maxHp * Math.max(ratio, 0.75)));
             const m = unitMeshes.get(u.id);
             if (m) M.updateUnitWeaponTier(m, msg.level);
-            FX.spawnCombatEffect('upgrade_aura', { x: u.x, y: 0.2, z: u.z });
+            FX.spawnCombatEffect('upgrade_aura', { x: u.x, y: S.getHeightAt(u.x, u.z) + 0.2, z: u.z });
           }
         });
       }
       if (KON.Audio) KON.Audio.play('build');
       if (msg.techId === 'istana' && msg.level === 2) {
-        if (onToast) onToast('Era Kadipaten! Tank Pelontar kini terbuka di Barak!');
+        if (onToast) onToast('Era Kadipaten! Tank Pelontar terbuka di Barak!');
       } else if (onToast) {
-        onToast('Upgrade selesai: ' + C.TECHS[msg.techId].name + ' Lv.' + msg.level + ' (' + msg.label + ')');
+        onToast('Upgrade selesai: ' + C.TECHS[msg.techId].name + ' Lv.' + msg.level);
       }
       if (onUiSync) onUiSync();
     });
@@ -969,6 +1131,7 @@ KON.Engine = (function () {
     if (best) {
       worker.resourceTile = best;
       worker.task = 'gather';
+      worker.path = [];
     }
   }
 
@@ -979,15 +1142,9 @@ KON.Engine = (function () {
     S.data.fishSpots.forEach(fs => {
       const wp = C.gridToWorld(fs.gx, fs.gz);
       const d = Math.hypot(wp.x - boat.x, wp.z - boat.z);
-      if (d < bestDist) {
-        bestDist = d;
-        best = { gx: fs.gx, gz: fs.gz, kind: 'food' };
-      }
+      if (d < bestDist) { bestDist = d; best = { gx: fs.gx, gz: fs.gz, kind: 'food' }; }
     });
-    if (best) {
-      boat.resourceTile = best;
-      boat.task = 'gather';
-    }
+    if (best) { boat.resourceTile = best; boat.task = 'gather'; boat.path = []; }
   }
 
   function findNearestDock(x, z, owner) {
@@ -1006,7 +1163,7 @@ KON.Engine = (function () {
     S.data.selectMode = !S.data.selectMode;
     if (S.data.selectMode) {
       if (S.data.buildMode) setBuildMode(null);
-      if (onToast) onToast('Mode Seleksi aktif — seret layar untuk memilih beberapa pasukan');
+      if (onToast) onToast('Mode Seleksi aktif — seret untuk memilih banyak unit');
     } else {
       isBoxSelecting = false;
       hideMarqueeBox();
@@ -1018,12 +1175,9 @@ KON.Engine = (function () {
   }
 
   function selectAllArmy() {
-    const combatUnits = S.data.units.filter(
-      u => u.owner === C.PLAYER_ID && u.hp > 0 && u.type !== 'pekerja' && u.type !== 'perahu_ikan'
-    );
-    const list = combatUnits.length > 0
-      ? combatUnits
-      : S.data.units.filter(u => u.owner === C.PLAYER_ID && u.hp > 0);
+    const pid = S.data.playerFactionId;
+    const combatUnits = S.data.units.filter(u => u.owner === pid && u.hp > 0 && u.type !== 'pekerja' && u.type !== 'perahu_ikan');
+    const list = combatUnits.length > 0 ? combatUnits : S.data.units.filter(u => u.owner === pid && u.hp > 0);
     if (list.length === 0) {
       if (onToast) onToast('Belum ada pasukan tersedia');
       return;
@@ -1032,7 +1186,7 @@ KON.Engine = (function () {
     S.data.selection = list.length === 1 ? { kind: 'unit', id: list[0].id } : null;
     updateSelectionRings();
     showCursorAt(list[0].x, list[0].z);
-    if (onToast) onToast(list.length + ' pasukan dipilih — ketuk tanah/sungai atau musuh!');
+    if (onToast) onToast(list.length + ' pasukan dipilih');
     haptic(20);
     if (onUiSync) onUiSync();
   }
@@ -1042,16 +1196,15 @@ KON.Engine = (function () {
   }
 
   function getUnitsInsideScreenBox(x1, y1, x2, y2) {
-    const minX = Math.min(x1, x2);
-    const maxX = Math.max(x1, x2);
-    const minY = Math.min(y1, y2);
-    const maxY = Math.max(y1, y2);
+    const pid = S.data.playerFactionId;
+    const minX = Math.min(x1, x2), maxX = Math.max(x1, x2);
+    const minY = Math.min(y1, y2), maxY = Math.max(y1, y2);
     const rect = renderer.domElement.getBoundingClientRect();
     const matched = [];
     for (let i = 0; i < S.data.units.length; i++) {
       const u = S.data.units[i];
-      if (u.owner !== C.PLAYER_ID || u.hp <= 0) continue;
-      projVec.set(u.x, 0.85, u.z).project(camera);
+      if (u.owner !== pid || u.hp <= 0) continue;
+      projVec.set(u.x, (u.isWater ? 0.3 : S.getHeightAt(u.x, u.z)) + 0.85, u.z).project(camera);
       if (projVec.z < -1 || projVec.z > 1) continue;
       const sx = rect.left + (projVec.x * 0.5 + 0.5) * rect.width;
       const sy = rect.top + (-projVec.y * 0.5 + 0.5) * rect.height;
@@ -1062,14 +1215,11 @@ KON.Engine = (function () {
 
   function updateMarqueeVisual() {
     if (!boxEl) return;
-    const minX = Math.min(boxStart.x, boxCurrent.x);
-    const minY = Math.min(boxStart.y, boxCurrent.y);
-    boxEl.style.left = minX + 'px';
-    boxEl.style.top = minY + 'px';
+    boxEl.style.left = Math.min(boxStart.x, boxCurrent.x) + 'px';
+    boxEl.style.top = Math.min(boxStart.y, boxCurrent.y) + 'px';
     boxEl.style.width = Math.abs(boxCurrent.x - boxStart.x) + 'px';
     boxEl.style.height = Math.abs(boxCurrent.y - boxStart.y) + 'px';
     boxEl.classList.remove('hidden');
-
     const ids = getUnitsInsideScreenBox(boxStart.x, boxStart.y, boxCurrent.x, boxCurrent.y);
     if (boxCountEl) boxCountEl.textContent = ids.length;
     S.data.selectedUnitIds = ids;
@@ -1082,36 +1232,27 @@ KON.Engine = (function () {
       pointerDownPos.x = e.clientX;
       pointerDownPos.y = e.clientY;
       pointerDownPos.time = performance.now();
-
-      if (!S.data.gameOver && !S.data.buildMode && (S.data.selectMode || (e.pointerType === 'mouse' && e.shiftKey))) {
+      if (S.data.started && !S.data.gameOver && !S.data.victory && !S.data.buildMode && (S.data.selectMode || (e.pointerType === 'mouse' && e.shiftKey))) {
         isBoxSelecting = true;
-        boxStart.x = e.clientX;
-        boxStart.y = e.clientY;
-        boxCurrent.x = e.clientX;
-        boxCurrent.y = e.clientY;
+        boxStart.x = e.clientX; boxStart.y = e.clientY;
+        boxCurrent.x = e.clientX; boxCurrent.y = e.clientY;
         controls.enabled = false;
       }
     });
 
     dom.addEventListener('pointermove', e => {
       if (isBoxSelecting) {
-        boxCurrent.x = e.clientX;
-        boxCurrent.y = e.clientY;
-        if (Math.hypot(boxCurrent.x - boxStart.x, boxCurrent.y - boxStart.y) > 8) {
-          updateMarqueeVisual();
-        }
+        boxCurrent.x = e.clientX; boxCurrent.y = e.clientY;
+        if (Math.hypot(boxCurrent.x - boxStart.x, boxCurrent.y - boxStart.y) > 8) updateMarqueeVisual();
         return;
       }
-      if (e.pointerType === 'mouse' && !S.data.buildMode && tacticalCursor) {
+      if (e.pointerType === 'mouse' && !S.data.buildMode && tacticalCursor && S.data.started) {
         const rect = dom.getBoundingClientRect();
-        const ndc = new THREE.Vector2(
-          ((e.clientX - rect.left) / rect.width) * 2 - 1,
-          -((e.clientY - rect.top) / rect.height) * 2 + 1
-        );
+        const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
         raycaster.setFromCamera(ndc, camera);
         const hit = raycaster.intersectObject(groundPlane);
         if (hit.length > 0) {
-          tacticalCursor.position.set(hit[0].point.x, 0.09, hit[0].point.z);
+          tacticalCursor.position.set(hit[0].point.x, S.getHeightAt(hit[0].point.x, hit[0].point.z) + 0.12, hit[0].point.z);
           tacticalCursor.visible = true;
         }
       }
@@ -1123,7 +1264,6 @@ KON.Engine = (function () {
         const dragDist = Math.hypot(e.clientX - boxStart.x, e.clientY - boxStart.y);
         hideMarqueeBox();
         if (!S.data.selectMode) controls.enabled = true;
-
         if (dragDist >= 12) {
           const ids = getUnitsInsideScreenBox(boxStart.x, boxStart.y, e.clientX, e.clientY);
           S.data.selectedUnitIds = ids;
@@ -1131,23 +1271,18 @@ KON.Engine = (function () {
           updateSelectionRings();
           if (ids.length > 0) {
             if (KON.Audio) KON.Audio.play('select');
-            if (onToast) onToast(ids.length + ' pasukan dipilih!');
+            if (onToast) onToast(ids.length + ' unit dipilih!');
             haptic(20);
-            if (S.data.selectMode) {
-              S.data.selectMode = false;
-              controls.enabled = true;
-            }
+            if (S.data.selectMode) { S.data.selectMode = false; controls.enabled = true; }
           } else {
-            if (onToast) onToast('Tidak ada pasukan di dalam kotak');
+            if (onToast) onToast('Tidak ada unit di dalam kotak');
           }
           if (onUiSync) onUiSync();
           return;
         }
       }
-
       const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-      const elapsed = performance.now() - pointerDownPos.time;
-      if (dist < 10 && elapsed < 360) handleTap(e.clientX, e.clientY);
+      if (dist < 10 && (performance.now() - pointerDownPos.time) < 360) handleTap(e.clientX, e.clientY);
     });
 
     dom.addEventListener('pointercancel', () => {
@@ -1158,24 +1293,44 @@ KON.Engine = (function () {
   }
 
   function getSelectedPlayerUnits() {
+    const pid = S.data.playerFactionId;
     if (S.data.selectedUnitIds.length > 0) {
-      return S.data.units.filter(u => u.owner === C.PLAYER_ID && u.hp > 0 && S.data.selectedUnitIds.includes(u.id));
+      return S.data.units.filter(u => u.owner === pid && u.hp > 0 && S.data.selectedUnitIds.includes(u.id));
     }
     if (S.data.selection && S.data.selection.kind === 'unit') {
-      const u = S.data.units.find(x => x.id === S.data.selection.id && x.owner === C.PLAYER_ID && x.hp > 0);
+      const u = S.data.units.find(x => x.id === S.data.selection.id && x.owner === pid && x.hp > 0);
       return u ? [u] : [];
     }
     return [];
   }
 
   function handleTap(clientX, clientY) {
-    if (S.data.gameOver) return;
+    if (!S.data.started || S.data.gameOver || S.data.victory) return;
+    const pid = S.data.playerFactionId;
     const rect = renderer.domElement.getBoundingClientRect();
-    const ndc = new THREE.Vector2(
-      ((clientX - rect.left) / rect.width) * 2 - 1,
-      -((clientY - rect.top) / rect.height) * 2 + 1
-    );
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
+
+    if (S.data.rallyMode) {
+      const hit = raycaster.intersectObject(groundPlane);
+      if (hit.length > 0) {
+        const pt = hit[0].point;
+        const barak = S.data.buildings.find(b => b.id === S.data.rallyMode && b.owner === pid && b.hp > 0);
+        if (barak) {
+          barak.rallyX = pt.x;
+          barak.rallyZ = pt.z;
+          spawnOrUpdateRallyFlag(barak);
+          updateRallyGuide();
+          showCommandPing(pt.x, pt.z, false);
+          if (KON.Audio) KON.Audio.play('select');
+          if (onToast) onToast('Bendera kumpul pasukan dipasang!');
+          haptic(18);
+        }
+        S.data.rallyMode = null;
+        if (onUiSync) onUiSync();
+      }
+      return;
+    }
 
     if (S.data.buildMode) {
       const hit = raycaster.intersectObject(groundPlane);
@@ -1191,8 +1346,8 @@ KON.Engine = (function () {
 
     const selectedUnits = getSelectedPlayerUnits();
     const targets = [];
-    unitMeshes.forEach(m => targets.push(m));
-    buildingMeshes.forEach(m => targets.push(m));
+    unitMeshes.forEach(m => { if (m.visible) targets.push(m); });
+    buildingMeshes.forEach(m => { if (m.visible) targets.push(m); });
     const hits = raycaster.intersectObjects(targets, true);
 
     if (hits.length > 0) {
@@ -1207,33 +1362,28 @@ KON.Engine = (function () {
 
         if (tappedEntity) showCursorAt(tappedEntity.x, tappedEntity.z);
 
-        if (selectedUnits.length > 0 && tappedEntity && tappedEntity.owner === C.ENEMY_ID) {
+        if (selectedUnits.length > 0 && tappedEntity && S.isHostile(tappedEntity.owner, pid)) {
           selectedUnits.forEach(u => {
             if (u.type === 'perahu_ikan') return;
             u.task = 'attack';
             u.targetId = id;
+            u.path = [];
           });
           showCommandPing(tappedEntity.x, tappedEntity.z, true);
-          FX.spawnCombatEffect('hit_flash', { x: tappedEntity.x, y: 0.2, z: tappedEntity.z });
-          KON.Network.emit('unit_command', {
-            unitIds: selectedUnits.map(u => u.id),
-            cmd: 'attack',
-            targetId: id
-          });
+          FX.spawnCombatEffect('hit_flash', { x: tappedEntity.x, y: S.getHeightAt(tappedEntity.x, tappedEntity.z) + 0.3, z: tappedEntity.z });
+          KON.Network.emit('unit_command', { unitIds: selectedUnits.map(u => u.id), cmd: 'attack', targetId: id });
           if (KON.Audio) KON.Audio.play('click');
-          if (onToast) onToast(selectedUnits.length + ' pasukan menyerang target!');
+          if (onToast) onToast(selectedUnits.length + ' pasukan menyerang!');
           haptic(20);
           return;
         }
 
-        if (kind === 'unit' && tappedEntity && tappedEntity.owner === C.PLAYER_ID) {
+        if (kind === 'unit' && tappedEntity && tappedEntity.owner === pid) {
           if (S.data.selectMode) {
             const idx = S.data.selectedUnitIds.indexOf(id);
             if (idx >= 0) S.data.selectedUnitIds.splice(idx, 1);
             else S.data.selectedUnitIds.push(id);
-            S.data.selection = S.data.selectedUnitIds.length === 1
-              ? { kind: 'unit', id: S.data.selectedUnitIds[0] }
-              : null;
+            S.data.selection = S.data.selectedUnitIds.length === 1 ? { kind: 'unit', id: S.data.selectedUnitIds[0] } : null;
           } else {
             S.data.selectedUnitIds = [id];
             S.data.selection = { kind, id };
@@ -1258,47 +1408,29 @@ KON.Engine = (function () {
       showCursorAt(pt.x, pt.z);
 
       if (selectedUnits.length > 0 && tile) {
-        // Fishing boats commanded to river fish spot
         const fishers = selectedUnits.filter(u => u.type === 'perahu_ikan');
-        if (fishers.length > 0 && tile.terrain === 'water') {
-          if (tile.fish) {
-            fishers.forEach(fb => {
-              fb.resourceTile = { gx: g.gx, gz: g.gz, kind: 'food' };
-              fb.task = 'gather';
-            });
-            showCommandPing(pt.x, pt.z, false);
-            FX.spawnCombatEffect('water_splash', { x: pt.x, y: 0.1, z: pt.z });
-            if (KON.Audio) KON.Audio.play('click');
-            if (onToast) onToast('Kapal Nelayan menuju titik ikan!');
-            haptic(12);
-            return;
-          }
+        if (fishers.length > 0 && tile.terrain === 'water' && tile.fish) {
+          fishers.forEach(fb => { fb.resourceTile = { gx: g.gx, gz: g.gz, kind: 'food' }; fb.task = 'gather'; fb.path = []; });
+          showCommandPing(pt.x, pt.z, false);
+          FX.spawnCombatEffect('water_splash', { x: pt.x, y: 0.1, z: pt.z });
+          if (KON.Audio) KON.Audio.play('click');
+          if (onToast) onToast('Kapal Nelayan menuju titik ikan!');
+          return;
         }
-
-        // Workers gather resource tiles
         if (tile.terrain === 'forest' || tile.terrain === 'paddy' || tile.terrain === 'gold') {
           const workers = selectedUnits.filter(u => u.type === 'pekerja');
           if (workers.length > 0) {
             const resKind = tile.terrain === 'forest' ? 'wood' : tile.terrain === 'paddy' ? 'food' : 'gold';
-            workers.forEach(w => {
-              w.resourceTile = { gx: g.gx, gz: g.gz, kind: resKind };
-              w.task = 'gather';
-            });
+            workers.forEach(w => { w.resourceTile = { gx: g.gx, gz: g.gz, kind: resKind }; w.task = 'gather'; w.path = []; });
             showCommandPing(pt.x, pt.z, false);
-            FX.spawnCombatEffect('dust', { x: pt.x, y: 0.2, z: pt.z });
+            FX.spawnCombatEffect('dust', { x: pt.x, y: S.getHeightAt(pt.x, pt.z) + 0.2, z: pt.z });
             if (KON.Audio) KON.Audio.play('click');
-            if (onToast) onToast(workers.length + ' pekerja menuju sumber ' + (resKind === 'wood' ? 'Kayu' : resKind === 'food' ? 'Pangan' : 'Emas'));
-            haptic(12);
             return;
           }
         }
-
-        // Move units (water units move on water/bridge; land units move on land/bridge)
         const isWaterTile = tile.terrain === 'water' || tile.terrain === 'bridge';
         const isLandTile = tile.terrain !== 'water';
-        let movedAny = false;
         const movable = selectedUnits.filter(u => u.isWater ? isWaterTile : isLandTile);
-
         if (movable.length > 0) {
           const cols = Math.ceil(Math.sqrt(movable.length));
           const spacing = movable[0].isWater ? 2.2 : 1.5;
@@ -1310,21 +1442,12 @@ KON.Engine = (function () {
             u.task = 'move';
             u.targetPos = { x: pt.x + ox, z: pt.z + oz };
             u.targetId = null;
+            u.path = [];
           });
-          movedAny = true;
           showCommandPing(pt.x, pt.z, false);
-          FX.spawnCombatEffect(movable[0].isWater ? 'water_splash' : 'dust', { x: pt.x, y: 0.15, z: pt.z });
-          KON.Network.emit('unit_command', {
-            unitIds: movable.map(u => u.id),
-            cmd: 'move',
-            targetPos: { x: +pt.x.toFixed(2), z: +pt.z.toFixed(2) }
-          });
+          FX.spawnCombatEffect(movable[0].isWater ? 'water_splash' : 'dust', { x: pt.x, y: S.getHeightAt(pt.x, pt.z) + 0.15, z: pt.z });
+          KON.Network.emit('unit_command', { unitIds: movable.map(u => u.id), cmd: 'move', targetPos: { x: +pt.x.toFixed(2), z: +pt.z.toFixed(2) } });
           if (KON.Audio) KON.Audio.play('click');
-          haptic(10);
-          return;
-        }
-        if (!movedAny) {
-          if (onToast) onToast(selectedUnits[0].isWater ? 'Perahu hanya berlayar di sungai!' : 'Pasukan darat tidak bisa masuk sungai (gunakan jembatan)!');
           return;
         }
       }
@@ -1336,25 +1459,131 @@ KON.Engine = (function () {
     }
   }
 
+  function createRallyFlagMesh(owner) {
+    const kDef = C.KINGDOMS[owner] || C.KINGDOMS.majapahit;
+    const g = new THREE.Group();
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.45, 0.65, 24),
+      new THREE.MeshBasicMaterial({ color: 0xF5D063, side: THREE.DoubleSide, transparent: true, opacity: 0.8 })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.06;
+    g.add(ring);
+
+    const pole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.045, 0.06, 2.3, 8),
+      new THREE.MeshStandardMaterial({ color: 0xD4A83E, metalness: 0.55, roughness: 0.35 })
+    );
+    pole.position.y = 1.15;
+    pole.castShadow = true;
+    g.add(pole);
+
+    const finial = new THREE.Mesh(
+      new THREE.SphereGeometry(0.11, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0xFFE58A })
+    );
+    finial.position.y = 2.32;
+    g.add(finial);
+
+    const flagPivot = new THREE.Group();
+    flagPivot.position.set(0, 1.98, 0);
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0.32);
+    shape.lineTo(1.15, 0.16);
+    shape.lineTo(0.86, 0);
+    shape.lineTo(1.15, -0.18);
+    shape.lineTo(0, -0.32);
+    shape.closePath();
+    const banner = new THREE.Mesh(
+      new THREE.ShapeGeometry(shape),
+      new THREE.MeshBasicMaterial({ color: kDef.banner, side: THREE.DoubleSide })
+    );
+    flagPivot.add(banner);
+    g.add(flagPivot);
+    g.userData.flagPivot = flagPivot;
+    g.userData.ring = ring;
+    return g;
+  }
+
+  function spawnOrUpdateRallyFlag(b) {
+    if (!b || b.rallyX == null || b.rallyZ == null) return;
+    let m = rallyFlagMeshes.get(b.id);
+    if (!m) {
+      m = createRallyFlagMesh(b.owner);
+      worldGroup.add(m);
+      rallyFlagMeshes.set(b.id, m);
+    }
+    m.position.set(b.rallyX, S.getHeightAt(b.rallyX, b.rallyZ), b.rallyZ);
+    m.visible = true;
+  }
+
+  function removeRallyFlag(buildingId) {
+    const m = rallyFlagMeshes.get(buildingId);
+    if (m) {
+      worldGroup.remove(m);
+      rallyFlagMeshes.delete(buildingId);
+    }
+  }
+
+  function updateRallyGuide() {
+    if (rallyGuideLine) {
+      worldGroup.remove(rallyGuideLine);
+      rallyGuideLine.geometry.dispose();
+      rallyGuideLine = null;
+    }
+    const sel = S.data.selection;
+    if (!sel || sel.kind !== 'building') return;
+    const b = S.data.buildings.find(x => x.id === sel.id && x.owner === S.data.playerFactionId && x.hp > 0);
+    if (!b || b.type !== 'barak' || b.rallyX == null || b.rallyZ == null) return;
+    const pts = [];
+    const steps = 16;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const x = b.x + (b.rallyX - b.x) * t;
+      const z = b.z + (b.rallyZ - b.z) * t;
+      const y = S.getHeightAt(x, z) + 0.35 + Math.sin(t * Math.PI) * 1.1;
+      pts.push(new THREE.Vector3(x, y, z));
+    }
+    const geo = new THREE.BufferGeometry().setFromPoints(pts);
+    const mat = new THREE.LineBasicMaterial({ color: 0xF5D063, transparent: true, opacity: 0.78 });
+    rallyGuideLine = new THREE.Line(geo, mat);
+    worldGroup.add(rallyGuideLine);
+  }
+
+  function toggleRallyMode(buildingId) {
+    const pid = S.data.playerFactionId;
+    const b = S.data.buildings.find(x => x.id === buildingId && x.owner === pid && x.type === 'barak' && x.hp > 0);
+    if (!b) return;
+    if (S.data.rallyMode === buildingId) {
+      S.data.rallyMode = null;
+      if (onToast) onToast('Penempatan bendera dibatalkan');
+    } else {
+      if (S.data.buildMode) setBuildMode(null);
+      if (S.data.selectMode) toggleSelectMode();
+      S.data.rallyMode = buildingId;
+      if (onToast) onToast('Ketuk peta untuk pasang bendera kumpul pasukan!');
+    }
+    haptic(14);
+    if (onUiSync) onUiSync();
+  }
+
   function updateSelectionRings() {
     const sel = S.data.selection;
     const multiIds = S.data.selectedUnitIds;
     unitMeshes.forEach((m, id) => {
-      if (m.userData.selRing) {
-        m.userData.selRing.visible = multiIds.includes(id) || !!(sel && sel.kind === 'unit' && sel.id === id);
-      }
+      if (m.userData.selRing) m.userData.selRing.visible = multiIds.includes(id) || !!(sel && sel.kind === 'unit' && sel.id === id);
     });
     buildingMeshes.forEach((m, id) => {
       if (m.userData.selRing) m.userData.selRing.visible = !!(sel && sel.kind === 'building' && sel.id === id);
     });
+    updateRallyGuide();
   }
 
   function findNearestEnemy(x, z, owner, maxRange) {
-    let best = null;
-    let bestDist = maxRange;
+    let best = null, bestDist = maxRange;
     for (let i = 0; i < S.data.units.length; i++) {
       const u = S.data.units[i];
-      if (u.owner !== owner && u.hp > 0) {
+      if (u.hp > 0 && S.isHostile(u.owner, owner)) {
         const d = Math.hypot(u.x - x, u.z - z);
         if (d < bestDist) { bestDist = d; best = u; }
       }
@@ -1362,7 +1591,7 @@ KON.Engine = (function () {
     if (best) return best;
     for (let i = 0; i < S.data.buildings.length; i++) {
       const b = S.data.buildings[i];
-      if (b.owner !== owner && b.hp > 0) {
+      if (b.hp > 0 && S.isHostile(b.owner, owner)) {
         const d = Math.hypot(b.x - x, b.z - z);
         if (d < bestDist) { bestDist = d; best = b; }
       }
@@ -1370,35 +1599,70 @@ KON.Engine = (function () {
     return best;
   }
 
+  function stepAIKingdoms(dt) {
+    aiTickTimer -= dt;
+    if (aiTickTimer > 0) return;
+    aiTickTimer = 6.0;
+
+    S.data.activeKingdomIds.forEach(kid => {
+      const f = S.data.factions[kid];
+      if (!f || f.isPlayer || f.defeated) return;
+      const aliveUnits = S.data.units.filter(u => u.owner === kid && u.hp > 0);
+      const barak = S.data.buildings.find(b => b.owner === kid && b.type === 'barak' && b.hp > 0);
+
+      // Slowly train defenders/raiders if under soft cap (keep mobile FPS fast)
+      if (barak && aliveUnits.length < 8) {
+        const pool = S.data.waveCount >= 2 ? ['tombak', 'pemanah', 'kavaleri'] : ['tombak', 'pemanah'];
+        const ut = pool[Math.floor(Math.random() * pool.length)];
+        const ang = Math.random() * Math.PI * 2;
+        const u = S.addUnit(ut, barak.x + Math.cos(ang) * 2.8, barak.z + Math.sin(ang) * 2.8, kid);
+        spawnUnitMesh(u);
+      }
+
+      // Periodically send attack squad toward nearest hostile kingdom (player OR rival AI!)
+      f.aiAttackTimer -= 6.0;
+      if (f.aiAttackTimer <= 0) {
+        f.aiAttackTimer = 34 + Math.random() * 14;
+        const targets = S.data.buildings.filter(b => b.hp > 0 && S.isHostile(b.owner, kid));
+        if (targets.length > 0 && aliveUnits.length >= 3) {
+          let chosen = targets[0];
+          let minD = Infinity;
+          targets.forEach(tb => {
+            const d = Math.hypot(tb.x - (barak ? barak.x : 0), tb.z - (barak ? barak.z : 0));
+            if (d < minD) { minD = d; chosen = tb; }
+          });
+          aliveUnits.slice(0, Math.min(4, aliveUnits.length)).forEach(u => {
+            u.task = 'attack';
+            u.targetId = chosen.id;
+            u.path = [];
+          });
+        }
+      }
+    });
+  }
+
   function stepSimulation(dt) {
-    if (S.data.gameOver) return;
+    if (!S.data.started || S.data.gameOver || S.data.victory) return;
 
-    // Periodic enemy wave timer
-    S.data.waveTimer -= dt;
-    if (S.data.waveTimer <= 0) {
-      S.data.waveTimer = 46;
-      const aliveEnemies = S.data.units.filter(u => u.owner === C.ENEMY_ID && u.hp > 0).length;
-      if (aliveEnemies < 8) triggerRaidWave();
-    }
+    stepAIKingdoms(dt);
 
-    // Dynamic battle vs calm music mood check
+    // Dynamic calm vs tense music mood
     if (combatMoodTimer > 0) combatMoodTimer -= dt;
+    const pid = S.data.playerFactionId;
     let enemyNearBase = false;
     for (let i = 0; i < S.data.units.length && !enemyNearBase; i++) {
       const e = S.data.units[i];
-      if (e.owner !== C.ENEMY_ID || e.hp <= 0) continue;
+      if (e.hp <= 0 || !S.isHostile(e.owner, pid)) continue;
       for (let j = 0; j < S.data.buildings.length; j++) {
         const pb = S.data.buildings[j];
-        if (pb.owner === C.PLAYER_ID && pb.hp > 0 && Math.hypot(e.x - pb.x, e.z - pb.z) < 22) {
+        if (pb.owner === pid && pb.hp > 0 && Math.hypot(e.x - pb.x, e.z - pb.z) < 20) {
           enemyNearBase = true;
           break;
         }
       }
     }
     isUnderAttack = combatMoodTimer > 0 || enemyNearBase;
-    if (KON.Audio) {
-      KON.Audio.setMusicMood(isUnderAttack ? 'battle' : 'calm');
-    }
+    if (KON.Audio) KON.Audio.setMusicMood(isUnderAttack ? 'battle' : 'calm');
 
     // Tower defense arrows
     S.data.buildings.forEach(b => {
@@ -1409,18 +1673,14 @@ KON.Engine = (function () {
         const enemy = findNearestEnemy(b.x, b.z, b.owner, def.range);
         if (enemy) {
           b.attackCd = def.cooldown;
-          applyDamage(enemy, def.attack + (b.level - 1) * 6);
-          FX.spawnCombatEffect(
-            'arrow',
-            { x: b.x, y: 3.4, z: b.z },
-            { x: enemy.x, y: 0.7, z: enemy.z }
-          );
+          applyDamage(enemy, def.attack + (b.level - 1) * 6, b.owner);
+          FX.spawnCombatEffect('arrow', { x: b.x, y: b.y + 3.4, z: b.z }, { x: enemy.x, y: S.getHeightAt(enemy.x, enemy.z) + 0.7, z: enemy.z });
           if (KON.Audio) KON.Audio.playSpatial('arrow', b.x, b.z, controls.target, 28);
         }
       }
     });
 
-    const pendopo = S.data.buildings.find(b => b.owner === C.PLAYER_ID && b.type === 'pendopo' && b.hp > 0);
+    const pendopo = S.data.buildings.find(b => b.owner === pid && b.type === 'pendopo' && b.hp > 0);
 
     for (let i = 0; i < S.data.units.length; i++) {
       const u = S.data.units[i];
@@ -1434,77 +1694,57 @@ KON.Engine = (function () {
         else if (u.animPhase === 'recover' && u.animTimer >= 0.18) { u.animPhase = 'idle'; u.animTimer = 0; }
       }
 
-      // Fishing boat auto-fishing loop
-      if (u.type === 'perahu_ikan' && u.owner === C.PLAYER_ID && (u.task === 'gather' || u.task === 'return')) {
+      // Fishing boat AI
+      if (u.type === 'perahu_ikan' && u.owner === pid && (u.task === 'gather' || u.task === 'return')) {
         if (u.task === 'gather' && u.resourceTile) {
           const wp = C.gridToWorld(u.resourceTile.gx, u.resourceTile.gz);
-          const dist = Math.hypot(wp.x - u.x, wp.z - u.z);
-          if (dist > 1.8) {
-            moveTowards(u, wp.x, wp.z, dt);
-          } else {
+          if (Math.hypot(wp.x - u.x, wp.z - u.z) > 1.8) moveTowards(u, wp.x, wp.z, dt);
+          else {
             const prev = Math.floor(u.gatherTimer / 0.8);
             u.gatherTimer += dt;
-            const cur = Math.floor(u.gatherTimer / 0.8);
-            if (cur > prev) FX.spawnCombatEffect('water_splash', { x: wp.x, y: 0.05, z: wp.z });
-            if (u.gatherTimer >= 2.1) {
-              u.gatherTimer = 0;
-              u.carryType = 'food';
-              u.carryAmount = u.gatherRate;
-              u.task = 'return';
-            }
+            if (Math.floor(u.gatherTimer / 0.8) > prev) FX.spawnCombatEffect('water_splash', { x: wp.x, y: 0.05, z: wp.z });
+            if (u.gatherTimer >= 2.1) { u.gatherTimer = 0; u.carryType = 'food'; u.carryAmount = u.gatherRate; u.task = 'return'; u.path = []; }
           }
         } else if (u.task === 'return') {
-          const dock = findNearestDock(u.x, u.z, C.PLAYER_ID);
+          const dock = findNearestDock(u.x, u.z, pid);
           if (dock) {
             const wt = S.findAdjacentWaterTile(dock.gx, dock.gz);
             const dp = C.gridToWorld(wt.gx, wt.gz);
-            const dist = Math.hypot(dp.x - u.x, dp.z - u.z);
-            if (dist > 2.2) {
-              moveTowards(u, dp.x, dp.z, dt);
-            } else {
+            if (Math.hypot(dp.x - u.x, dp.z - u.z) > 2.2) moveTowards(u, dp.x, dp.z, dt);
+            else {
               S.data.resources.food += u.carryAmount;
-              u.carryAmount = 0;
-              u.carryType = null;
+              u.carryAmount = 0; u.carryType = null; u.task = 'gather'; u.path = [];
               FX.spawnCombatEffect('water_splash', { x: u.x, y: 0.05, z: u.z });
-              u.task = 'gather';
             }
           }
         }
         continue;
       }
 
-      // Land worker gather & return loop
-      if (u.type === 'pekerja' && u.owner === C.PLAYER_ID && (u.task === 'gather' || u.task === 'return')) {
+      // Land worker gather & return loop (smart A* around walls!)
+      if (u.type === 'pekerja' && u.owner === pid && (u.task === 'gather' || u.task === 'return')) {
         if (u.task === 'gather' && u.resourceTile) {
           const wp = C.gridToWorld(u.resourceTile.gx, u.resourceTile.gz);
-          const dist = Math.hypot(wp.x - u.x, wp.z - u.z);
-          if (dist > 1.7) {
+          if (Math.hypot(wp.x - u.x, wp.z - u.z) > 2.0) {
             moveTowards(u, wp.x, wp.z, dt);
           } else {
             const prevStep = Math.floor(u.gatherTimer / 0.55);
             u.gatherTimer += dt;
-            const curStep = Math.floor(u.gatherTimer / 0.55);
             u.rotY = Math.atan2(wp.x - u.x, wp.z - u.z);
-            if (curStep > prevStep && KON.Audio) {
+            if (Math.floor(u.gatherTimer / 0.55) > prevStep && KON.Audio) {
               KON.Audio.playSpatial('chop', wp.x, wp.z, controls.target, 18);
             }
             if (u.gatherTimer >= 1.5) {
-              u.gatherTimer = 0;
-              u.carryType = u.resourceTile.kind;
-              u.carryAmount = u.gatherRate;
-              u.task = 'return';
-              FX.spawnCombatEffect('dust', { x: wp.x, y: 0.3, z: wp.z });
+              u.gatherTimer = 0; u.carryType = u.resourceTile.kind; u.carryAmount = u.gatherRate; u.task = 'return'; u.path = [];
+              FX.spawnCombatEffect('dust', { x: wp.x, y: S.getHeightAt(wp.x, wp.z) + 0.3, z: wp.z });
             }
           }
         } else if (u.task === 'return' && pendopo) {
-          const dist = Math.hypot(pendopo.x - u.x, pendopo.z - u.z);
-          if (dist > 2.8) {
+          if (Math.hypot(pendopo.x - u.x, pendopo.z - u.z) > 3.2) {
             moveTowards(u, pendopo.x, pendopo.z, dt);
           } else {
             S.data.resources[u.carryType] += u.carryAmount;
-            u.carryAmount = 0;
-            u.carryType = null;
-            u.task = 'gather';
+            u.carryAmount = 0; u.carryType = null; u.task = 'gather'; u.path = [];
           }
         }
         continue;
@@ -1513,13 +1753,13 @@ KON.Engine = (function () {
       // Combat targeting
       let target = null;
       if (u.targetId && u.type !== 'perahu_ikan') {
-        target = S.data.units.find(t => t.id === u.targetId && t.hp > 0) ||
-                 S.data.buildings.find(t => t.id === u.targetId && t.hp > 0);
+        target = S.data.units.find(t => t.id === u.targetId && t.hp > 0 && S.isHostile(t.owner, u.owner)) ||
+                 S.data.buildings.find(t => t.id === u.targetId && t.hp > 0 && S.isHostile(t.owner, u.owner));
         if (!target) u.targetId = null;
       }
       if (!target && u.task !== 'move' && u.type !== 'perahu_ikan') {
-        const aggroRange = u.owner === C.ENEMY_ID ? 58 : (u.type === 'pekerja' ? 0 : (u.isShipCombat ? 15.0 : u.isSiege ? 14.5 : 11.5));
-        if (aggroRange > 0) target = findNearestEnemy(u.x, u.z, u.owner, aggroRange);
+        const aggro = u.type === 'pekerja' ? 0 : (u.isShipCombat ? 15.0 : u.isSiege ? 14.5 : 12.0);
+        if (aggro > 0) target = findNearestEnemy(u.x, u.z, u.owner, aggro);
       }
 
       if (target) {
@@ -1531,63 +1771,44 @@ KON.Engine = (function () {
           u.rotY = Math.atan2(target.x - u.x, target.z - u.z);
           if (u.attackCd <= 0) {
             u.attackCd = u.cooldown;
+            const sy = u.isWater ? 1.0 : S.getHeightAt(u.x, u.z) + 1.25;
+            const ty = target.footprint ? S.getHeightAt(target.x, target.z) + 0.5 : (target.isWater ? 0.5 : S.getHeightAt(target.x, target.z) + 0.75);
             if (u.isSiege || u.isShipCombat) {
-              // Heavy boulder / cannonball with splash damage!
-              u.animPhase = 'strike';
-              u.animTimer = 0;
-              applyDamage(target, u.attack);
-              if (u.splashRadius > 0) {
-                dealSplashDamage(target.x, target.z, u.owner, u.splashRadius, u.attack);
-              }
-              FX.spawnCombatEffect(
-                'boulder',
-                { x: u.x, y: u.isShipCombat ? 1.0 : 1.7, z: u.z },
-                { x: target.x, y: 0.45, z: target.z }
-              );
-              if (KON.Audio) KON.Audio.playSpatial('cannon', u.x, u.z, controls.target, 34);
+              u.animPhase = 'strike'; u.animTimer = 0;
+              applyDamage(target, u.attack, u.owner);
+              if (u.splashRadius > 0) dealSplashDamage(target.x, target.z, u.owner, u.splashRadius, u.attack);
+              FX.spawnCombatEffect('boulder', { x: u.x, y: sy + 0.3, z: u.z }, { x: target.x, y: ty, z: target.z });
+              if (KON.Audio) KON.Audio.playSpatial('cannon', u.x, u.z, controls.target, 36);
             } else if (u.type === 'pemanah') {
-              u.animPhase = 'strike';
-              u.animTimer = 0;
-              applyDamage(target, u.attack);
-              FX.spawnCombatEffect(
-                'arrow',
-                { x: u.x, y: 1.25, z: u.z },
-                { x: target.x, y: 0.75, z: target.z }
-              );
-              if (KON.Audio) KON.Audio.playSpatial('arrow', u.x, u.z, controls.target, 26);
+              u.animPhase = 'strike'; u.animTimer = 0;
+              applyDamage(target, u.attack, u.owner);
+              FX.spawnCombatEffect('arrow', { x: u.x, y: sy, z: u.z }, { x: target.x, y: ty, z: target.z });
+              if (KON.Audio) KON.Audio.playSpatial('arrow', u.x, u.z, controls.target, 28);
             } else {
-              u.animPhase = 'raise';
-              u.animTimer = 0;
-              applyDamage(target, u.attack);
-              FX.spawnCombatEffect(
-                'slash',
-                { x: u.x, y: 0.9, z: u.z },
-                { x: target.x, y: 0.9, z: target.z }
-              );
+              u.animPhase = 'raise'; u.animTimer = 0;
+              applyDamage(target, u.attack, u.owner);
+              FX.spawnCombatEffect('slash', { x: u.x, y: sy - 0.3, z: u.z }, { x: target.x, y: ty, z: target.z });
               if (KON.Audio) KON.Audio.playSpatial('sword', u.x, u.z, controls.target, 24);
-              if (Math.random() < 0.45) FX.spawnCombatEffect('spark', { x: target.x, y: 0.85, z: target.z });
+              if (Math.random() < 0.45) FX.spawnCombatEffect('spark', { x: target.x, y: ty, z: target.z });
             }
           }
         }
       } else if (u.task === 'move' && u.targetPos) {
-        const dist = Math.hypot(u.targetPos.x - u.x, u.targetPos.z - u.z);
-        if (dist > 0.4) {
+        if (Math.hypot(u.targetPos.x - u.x, u.targetPos.z - u.z) > 0.55) {
           moveTowards(u, u.targetPos.x, u.targetPos.z, dt);
         } else {
-          u.task = 'idle';
-          u.targetPos = null;
+          u.task = 'idle'; u.targetPos = null; u.path = [];
         }
       }
     }
 
-    // Unit separation (only within same domain: land vs water)
+    // Soft separation (same domain only)
     for (let i = 0; i < S.data.units.length; i++) {
       const a = S.data.units[i];
       for (let j = i + 1; j < S.data.units.length; j++) {
         const b = S.data.units[j];
         if (a.isWater !== b.isWater) continue;
-        const dx = b.x - a.x;
-        const dz = b.z - a.z;
+        const dx = b.x - a.x, dz = b.z - a.z;
         const d = Math.hypot(dx, dz);
         const minD = a.isWater ? 2.1 : (a.isSiege || b.isSiege ? 1.55 : 0.95);
         if (d > 0.001 && d < minD) {
@@ -1603,13 +1824,13 @@ KON.Engine = (function () {
       }
     }
 
-    // Cleanup dead entities
+    // Cleanup dead units & buildings
     const deadUnits = S.data.units.filter(u => u.hp <= 0);
     deadUnits.forEach(u => {
-      FX.spawnCombatEffect(u.isSiege || u.isShipCombat ? 'explosion' : 'hit_flash', { x: u.x, y: 0.4, z: u.z });
+      FX.spawnCombatEffect(u.isSiege || u.isShipCombat ? 'explosion' : 'hit_flash', { x: u.x, y: S.getHeightAt(u.x, u.z) + 0.4, z: u.z });
       const m = unitMeshes.get(u.id);
       if (m) { worldGroup.remove(m); unitMeshes.delete(u.id); }
-      if (u.owner === C.ENEMY_ID) {
+      if (S.isHostile(u.owner, pid)) {
         S.data.resources.gold += 14;
         S.data.resources.food += 12;
       }
@@ -1617,17 +1838,14 @@ KON.Engine = (function () {
 
     const deadBuildings = S.data.buildings.filter(b => b.hp <= 0);
     deadBuildings.forEach(b => {
-      FX.spawnCombatEffect('explosion', { x: b.x, y: 0.5, z: b.z });
+      FX.spawnCombatEffect('explosion', { x: b.x, y: b.y + 0.5, z: b.z });
       const m = buildingMeshes.get(b.id);
-      if (m) {
-        unregisterTorchesForBuilding(b.id);
-        worldGroup.remove(m);
-        buildingMeshes.delete(b.id);
-      }
+      if (m) { unregisterTorchesForBuilding(b.id); worldGroup.remove(m); buildingMeshes.delete(b.id); removeRallyFlag(b.id); }
     });
 
     if (deadUnits.length > 0 || deadBuildings.length > 0) {
       S.removeDeadEntities();
+      invalidateUnitPaths();
       S.data.selectedUnitIds = S.data.selectedUnitIds.filter(id => S.data.units.some(u => u.id === id));
       if (S.data.selection) {
         const exists = S.data.units.some(u => u.id === S.data.selection.id) ||
@@ -1638,16 +1856,34 @@ KON.Engine = (function () {
         S.data.selection = { kind: 'unit', id: S.data.selectedUnitIds[0] };
       }
 
-      // GAME OVER CHECK: when ALL player buildings are destroyed!
-      const playerBuildingsAlive = S.data.buildings.filter(b => b.owner === C.PLAYER_ID && b.hp > 0).length;
-      if (playerBuildingsAlive === 0 && !S.data.gameOver) {
-        S.data.gameOver = true;
-        if (KON.Audio) {
-          KON.Audio.play('horn');
-          KON.Audio.setMusicMood('calm');
+      // Check defeat per kingdom!
+      S.data.activeKingdomIds.forEach(kid => {
+        const f = S.data.factions[kid];
+        if (!f || f.defeated) return;
+        const aliveB = S.data.buildings.filter(b => b.owner === kid && b.hp > 0).length;
+        if (aliveB === 0) {
+          f.defeated = true;
+          if (kid === pid) {
+            S.data.gameOver = true;
+            if (KON.Audio) { KON.Audio.play('horn'); KON.Audio.setMusicMood('calm'); }
+          } else {
+            if (KON.Audio) KON.Audio.play('horn');
+            if (onToast) onToast(`Kerajaan ${f.name} telah dikalahkan!`);
+          }
         }
-        if (onUiSync) onUiSync();
+      });
+
+      // Check Victory: all hostile kingdoms defeated!
+      if (!S.data.gameOver && !S.data.victory) {
+        const remainingHostiles = S.data.activeKingdomIds.filter(kid =>
+          kid !== pid && !S.data.factions[kid].defeated && S.isHostile(kid, pid)
+        );
+        if (remainingHostiles.length === 0) {
+          S.data.victory = true;
+          if (KON.Audio) { KON.Audio.play('horn'); KON.Audio.setMusicMood('calm'); }
+        }
       }
+      if (onUiSync) onUiSync();
     }
   }
 
@@ -1660,17 +1896,14 @@ KON.Engine = (function () {
 
   function resolveBuildingCollision(u, nx, nz) {
     const rad = u.isSiege ? 0.85 : u.type === 'kavaleri' ? 0.50 : 0.36;
-    let x = nx, z = nz;
-    let blockedBy = null;
+    let x = nx, z = nz, blockedBy = null;
     for (let i = 0; i < S.data.buildings.length; i++) {
       const b = S.data.buildings[i];
       if (b.hp <= 0) continue;
-      if (b.type === 'gerbang' && b.owner === u.owner) continue;
+      if (b.type === 'gerbang' && (b.owner === u.owner || S.isAllied(b.owner, u.owner))) continue;
       const ext = getBuildingHalfExtents(b);
-      const minX = b.x - ext.hx - rad;
-      const maxX = b.x + ext.hx + rad;
-      const minZ = b.z - ext.hz - rad;
-      const maxZ = b.z + ext.hz + rad;
+      const minX = b.x - ext.hx - rad, maxX = b.x + ext.hx + rad;
+      const minZ = b.z - ext.hz - rad, maxZ = b.z + ext.hz + rad;
       if (x > minX && x < maxX && z > minZ && z < maxZ) {
         const dLeft = x - minX, dRight = maxX - x, dTop = z - minZ, dBottom = maxZ - z;
         const m = Math.min(dLeft, dRight, dTop, dBottom);
@@ -1678,7 +1911,7 @@ KON.Engine = (function () {
         else if (m === dRight) x = maxX;
         else if (m === dTop) z = minZ;
         else z = maxZ;
-        if (!blockedBy || b.owner !== u.owner) blockedBy = b;
+        if (!blockedBy || S.isHostile(b.owner, u.owner)) blockedBy = b;
       }
     }
     return { x, z, blockedBy };
@@ -1693,58 +1926,73 @@ KON.Engine = (function () {
   }
 
   function moveTowards(u, tx, tz, dt) {
-    const dx = tx - u.x;
-    const dz = tz - u.z;
+    // Recompute A* path around walls/buildings/rivers when goal changes or path is empty!
+    const tKey = `${Math.round(tx / 2)},${Math.round(tz / 2)}`;
+    if (!u.path || u.path.length === 0 || u.pathTargetKey !== tKey) {
+      const directDist = Math.hypot(tx - u.x, tz - u.z);
+      if (directDist > 2.2) {
+        u.path = KON.Path.findPath(u, tx, tz, 480);
+        u.pathTargetKey = tKey;
+      }
+    }
+
+    let stepTargetX = tx, stepTargetZ = tz;
+    if (u.path && u.path.length > 0) {
+      const wp = u.path[0];
+      if (Math.hypot(wp.x - u.x, wp.z - u.z) < 0.95) {
+        u.path.shift();
+      }
+      if (u.path.length > 0) {
+        stepTargetX = u.path[0].x;
+        stepTargetZ = u.path[0].z;
+      }
+    }
+
+    const dx = stepTargetX - u.x, dz = stepTargetZ - u.z;
     const dist = Math.hypot(dx, dz);
     if (dist < 0.05) return;
+
     const step = Math.min(dist, u.speed * dt);
     let desiredX = u.x + (dx / dist) * step;
     let desiredZ = u.z + (dz / dist) * step;
 
-    // Enforce terrain domain (boats stay in river/under bridges; land units stay off deep water & cross bridges)
     if (!isValidTileForUnit(u, desiredX, desiredZ)) {
       if (isValidTileForUnit(u, u.x, desiredZ)) desiredX = u.x;
       else if (isValidTileForUnit(u, desiredX, u.z)) desiredZ = u.z;
-      else {
-        // Gentle nudge back toward nearest valid water bridge/channel for enemy AI
-        if (!u.isWater && u.owner === C.ENEMY_ID) {
-          const bZ = Math.abs(u.z - (19.5 * C.TILE_SIZE - C.GRID_SIZE * C.TILE_SIZE * 0.5)) <
-                     Math.abs(u.z - (30.5 * C.TILE_SIZE - C.GRID_SIZE * C.TILE_SIZE * 0.5))
-            ? C.gridToWorld(14, 19).z
-            : C.gridToWorld(14, 30).z;
-          const bDir = Math.sign(bZ - u.z);
-          if (bDir !== 0 && isValidTileForUnit(u, u.x, u.z + bDir * step)) {
-            desiredX = u.x;
-            desiredZ = u.z + bDir * step;
-          } else {
-            return;
-          }
-        } else {
-          return;
-        }
-      }
+      else { u.path = []; return; }
     }
 
+    const prevX = u.x, prevZ = u.z;
     if (!u.isWater) {
       const col = resolveBuildingCollision(u, desiredX, desiredZ);
-      if (col.blockedBy && col.blockedBy.owner !== u.owner && u.owner === C.ENEMY_ID) {
+      if (col.blockedBy && S.isHostile(col.blockedBy.owner, u.owner)) {
         u.targetId = col.blockedBy.id;
       }
       u.x = col.x;
       u.z = col.z;
     } else {
-      u.x = desiredX;
-      u.z = desiredZ;
+      u.x = desiredX; u.z = desiredZ;
+    }
+
+    // Stuck detection => force fresh A* detour around newly placed wall/obstacle!
+    const moved = Math.hypot(u.x - prevX, u.z - prevZ);
+    if (moved < step * 0.25) {
+      u.stuckTimer = (u.stuckTimer || 0) + dt;
+      if (u.stuckTimer > 0.55) {
+        u.stuckTimer = 0;
+        u.path = KON.Path.findPath(u, tx, tz, 650);
+        u.pathTargetKey = tKey;
+      }
+    } else {
+      u.stuckTimer = 0;
     }
 
     u.rotY = Math.atan2(dx, dz);
-
     const prevStride = Math.floor(u.walkPhase / Math.PI);
     u.walkPhase += dt * (u.type === 'kavaleri' ? 14 : u.isWater ? 4.5 : u.isSiege ? 6 : 11);
-    const curStride = Math.floor(u.walkPhase / Math.PI);
     u._movingFrame = performance.now();
 
-    if (!u.isWater && curStride > prevStride && KON.Audio) {
+    if (!u.isWater && Math.floor(u.walkPhase / Math.PI) > prevStride && KON.Audio) {
       if (u.type === 'kavaleri') KON.Audio.playSpatial('horse', u.x, u.z, controls.target, 20);
       else if (!u.isSiege) KON.Audio.playSpatial('step', u.x, u.z, controls.target, 16);
     }
@@ -1755,17 +2003,11 @@ KON.Engine = (function () {
 
     S.data.units.forEach(u => {
       const m = unitMeshes.get(u.id);
-      if (!m) return;
+      if (!m || !m.visible) return;
       const isMoving = u._movingFrame && (nowMs - u._movingFrame < 120);
-
-      if (u.isWater) {
-        // Gentle buoyant boat bobbing on the river
-        const bob = Math.sin(nowSec * 2.2 + u.walkPhase * 0.4) * 0.045;
-        m.position.set(u.x, 0.04 + bob, u.z);
-        m.rotation.z = Math.sin(nowSec * 1.6 + u.walkPhase * 0.3) * 0.035;
-      } else {
-        m.position.set(u.x, 0, u.z);
-      }
+      const baseY = u.isWater ? 0.04 + Math.sin(nowSec * 2.2 + u.walkPhase * 0.4) * 0.045 : S.getHeightAt(u.x, u.z);
+      m.position.set(u.x, baseY, u.z);
+      if (u.isWater) m.rotation.z = Math.sin(nowSec * 1.6 + u.walkPhase * 0.3) * 0.035;
       m.rotation.y = u.rotY;
 
       const human = m.userData.humanParts;
@@ -1780,30 +2022,22 @@ KON.Engine = (function () {
           human.armL.rotation.x = -swing * 0.46;
           human.bodyRoot.position.y = Math.abs(swing) * 0.04;
         } else {
-          human.legL.rotation.x *= 0.78;
-          human.legR.rotation.x *= 0.78;
-          human.armL.rotation.x *= 0.78;
-          human.bodyRoot.position.y *= 0.78;
+          human.legL.rotation.x *= 0.78; human.legR.rotation.x *= 0.78;
+          human.armL.rotation.x *= 0.78; human.bodyRoot.position.y *= 0.78;
         }
       } else if (horse) {
         if (isMoving) {
-          const g1 = Math.sin(u.walkPhase);
-          const g2 = Math.sin(u.walkPhase + 0.55);
-          horse.fl.rotation.x = g1 * 0.64;
-          horse.br.rotation.x = g2 * 0.64;
-          horse.fr.rotation.x = -g1 * 0.64;
-          horse.bl.rotation.x = -g2 * 0.64;
+          const g1 = Math.sin(u.walkPhase), g2 = Math.sin(u.walkPhase + 0.55);
+          horse.fl.rotation.x = g1 * 0.64; horse.br.rotation.x = g2 * 0.64;
+          horse.fr.rotation.x = -g1 * 0.64; horse.bl.rotation.x = -g2 * 0.64;
           horse.bodyGroup.position.y = 0.66 + Math.abs(g1) * 0.06;
           horse.bodyGroup.rotation.x = Math.sin(u.walkPhase * 2) * 0.05;
           horse.tail.rotation.x = 0.35 + Math.abs(g1) * 0.35;
         } else {
-          horse.fl.rotation.x *= 0.78;
-          horse.fr.rotation.x *= 0.78;
-          horse.bl.rotation.x *= 0.78;
-          horse.br.rotation.x *= 0.78;
+          horse.fl.rotation.x *= 0.78; horse.fr.rotation.x *= 0.78;
+          horse.bl.rotation.x *= 0.78; horse.br.rotation.x *= 0.78;
           horse.bodyGroup.position.y = 0.66 + (horse.bodyGroup.position.y - 0.66) * 0.78;
           horse.bodyGroup.rotation.x *= 0.78;
-          horse.tail.rotation.x = 0.35 + Math.sin(nowSec * 2.5) * 0.08;
         }
       } else if (wheels && isMoving) {
         for (let wi = 0; wi < wheels.length; wi++) wheels[wi].rotation.x += dt * 4.2;
@@ -1823,43 +2057,32 @@ KON.Engine = (function () {
           if (u.animPhase === 'strike') wp.rotation.x = -0.85;
           else if (u.animPhase === 'recover') wp.rotation.x = -0.25;
           else wp.rotation.x *= 0.88;
-        } else if (u.animPhase === 'raise') {
-          wp.rotation.x = -0.95; wp.rotation.y = -0.35;
-        } else if (u.animPhase === 'strike') {
-          wp.rotation.x = 0.68; wp.rotation.y = 0.45;
-        } else if (u.animPhase === 'recover') {
-          wp.rotation.x = 0.15; wp.rotation.y = 0.08;
-        } else if (u.task === 'gather' && u.gatherTimer > 0 && u.type === 'pekerja') {
-          wp.rotation.x = Math.sin(nowSec * 9) * 0.55;
-        } else {
-          wp.rotation.x *= 0.85; wp.rotation.y *= 0.85;
-        }
+        } else if (u.animPhase === 'raise') { wp.rotation.x = -0.95; wp.rotation.y = -0.35; }
+        else if (u.animPhase === 'strike') { wp.rotation.x = 0.68; wp.rotation.y = 0.45; }
+        else if (u.animPhase === 'recover') { wp.rotation.x = 0.15; wp.rotation.y = 0.08; }
+        else if (u.task === 'gather' && u.gatherTimer > 0 && u.type === 'pekerja') wp.rotation.x = Math.sin(nowSec * 9) * 0.55;
+        else { wp.rotation.x *= 0.85; wp.rotation.y *= 0.85; }
       }
 
-      updateHpBar(m.userData.hpBar, u.hp, u.maxHp, u.owner === C.ENEMY_ID);
+      updateHpBar(m.userData.hpBar, u.hp, u.maxHp, S.isHostile(u.owner, S.data.playerFactionId));
     });
 
-    // Building animations
     S.data.buildings.forEach(b => {
       const m = buildingMeshes.get(b.id);
-      if (!m) return;
+      if (!m || !m.visible) return;
       const finial = m.getObjectByName('finial');
       if (finial) finial.rotation.y += dt * 0.9;
       const aura = m.getObjectByName('auraRing');
       if (aura) aura.rotation.z += dt * 0.25;
-      updateHpBar(m.userData.hpBar, b.hp, b.maxHp, b.owner === C.ENEMY_ID);
+      updateHpBar(m.userData.hpBar, b.hp, b.maxHp, S.isHostile(b.owner, S.data.playerFactionId));
     });
 
-    // Fish spots shimmer & jumping fish arcs
     for (let i = 0; i < fishMeshes.length; i++) {
       const fm = fishMeshes[i];
       const ph = fm.userData.phase || 0;
-      const r1 = fm.userData.ring1;
-      const r2 = fm.userData.ring2;
-      const p1 = (nowSec * 0.55 + ph) % 1;
-      const p2 = (nowSec * 0.55 + ph + 0.5) % 1;
-      if (r1) { r1.scale.set(0.4 + p1 * 1.1, 0.4 + p1 * 1.1, 1); r1.material.opacity = (1 - p1) * 0.6; }
-      if (r2) { r2.scale.set(0.4 + p2 * 1.1, 0.4 + p2 * 1.1, 1); r2.material.opacity = (1 - p2) * 0.6; }
+      const p1 = (nowSec * 0.55 + ph) % 1, p2 = (nowSec * 0.55 + ph + 0.5) % 1;
+      if (fm.userData.ring1) { fm.userData.ring1.scale.set(0.4 + p1 * 1.1, 0.4 + p1 * 1.1, 1); fm.userData.ring1.material.opacity = (1 - p1) * 0.6; }
+      if (fm.userData.ring2) { fm.userData.ring2.scale.set(0.4 + p2 * 1.1, 0.4 + p2 * 1.1, 1); fm.userData.ring2.material.opacity = (1 - p2) * 0.6; }
       if (fm.userData.fishList) {
         fm.userData.fishList.forEach(f => {
           const ang = nowSec * 1.4 + f.userData.phase;
@@ -1871,9 +2094,7 @@ KON.Engine = (function () {
       }
     }
 
-    // Flicker torches softly
-    const isNight = S.data.env.time === 'malam';
-    const isRain = S.data.env.weather === 'hujan';
+    const isNight = S.data.env.time === 'malam', isRain = S.data.env.weather === 'hujan';
     if (isNight || isRain) {
       for (let i = 0; i < torchRefs.length; i++) {
         const t = torchRefs[i];
@@ -1883,27 +2104,18 @@ KON.Engine = (function () {
       }
     }
 
-    // Rain update
     if (rainPoints.visible) {
       const attr = rainPoints.geometry.attributes.position;
       const arr = attr.array;
       for (let i = 0; i < arr.length; i += 3) {
-        arr[i + 1] -= dt * 24;
-        arr[i] -= dt * 2.2;
-        if (arr[i + 1] < 0) {
-          arr[i + 1] = 24 + Math.random() * 4;
-          arr[i] = (Math.random() - 0.5) * 86;
-        }
+        arr[i + 1] -= dt * 24; arr[i] -= dt * 2.2;
+        if (arr[i + 1] < 0) { arr[i + 1] = 26 + Math.random() * 4; arr[i] = (Math.random() - 0.5) * 108; }
       }
       attr.needsUpdate = true;
       rainSplashTimer -= dt;
       if (rainSplashTimer <= 0) {
         rainSplashTimer = 0.14;
-        FX.spawnCombatEffect('splash', {
-          x: controls.target.x + (Math.random() - 0.5) * 28,
-          y: 0.08,
-          z: controls.target.z + (Math.random() - 0.5) * 28
-        });
+        FX.spawnCombatEffect('splash', { x: controls.target.x + (Math.random() - 0.5) * 28, y: 0.25, z: controls.target.z + (Math.random() - 0.5) * 28 });
       }
     }
 
@@ -1913,9 +2125,7 @@ KON.Engine = (function () {
         cursorPulse = Math.max(0, cursorPulse - dt);
         const s = 1 + Math.sin(cursorPulse * Math.PI * 3.1) * 0.25;
         tacticalCursor.scale.set(s, 1, s);
-      } else {
-        tacticalCursor.scale.set(1, 1, 1);
-      }
+      } else tacticalCursor.scale.set(1, 1, 1);
     }
     if (cmdPing && cmdPing.visible) {
       cmdPingTimer -= dt;
@@ -1926,6 +2136,97 @@ KON.Engine = (function () {
         cmdPing.scale.set(sc, sc, sc);
         cmdPing.material.opacity = (1 - p) * 0.9;
       }
+    }
+
+    rallyFlagMeshes.forEach(fm => {
+      if (fm.userData.flagPivot) fm.userData.flagPivot.rotation.y = Math.sin(nowSec * 4.2) * 0.22;
+      if (fm.userData.ring) {
+        const pulse = 0.92 + Math.sin(nowSec * 3.5) * 0.14;
+        fm.userData.ring.scale.set(pulse, pulse, 1);
+      }
+    });
+  }
+
+  function renderMinimap(canvas) {
+    if (!canvas || !S.data.grid || !S.data.grid.length || !S.data.fog) return;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width;
+    const H = canvas.height;
+    const N = C.GRID_SIZE;
+    const cellW = W / N;
+    const cellH = H / N;
+    const pid = S.data.playerFactionId;
+
+    ctx.clearRect(0, 0, W, H);
+    for (let z = 0; z < N; z++) {
+      for (let x = 0; x < N; x++) {
+        const fState = S.data.fog[z * N + x];
+        if (fState === 0) {
+          ctx.fillStyle = '#0D1119';
+          ctx.fillRect(x * cellW, z * cellH, cellW + 0.5, cellH + 0.5);
+          continue;
+        }
+        const t = S.data.grid[z][x];
+        if (t.terrain === 'water') ctx.fillStyle = '#2B6E82';
+        else if (t.terrain === 'bridge') ctx.fillStyle = '#A88255';
+        else if (t.terrain === 'forest') ctx.fillStyle = '#3C6233';
+        else if (t.terrain === 'gold') ctx.fillStyle = '#D4AA42';
+        else if (t.terrain === 'paddy') ctx.fillStyle = '#739A48';
+        else if (t.terrain === 'court') ctx.fillStyle = '#B59B75';
+        else ctx.fillStyle = '#62804C';
+        ctx.fillRect(x * cellW, z * cellH, cellW + 0.5, cellH + 0.5);
+
+        if (fState === 1) {
+          // Soft white light veil for explored areas (no black shroud!)
+          ctx.fillStyle = 'rgba(244, 248, 255, 0.30)';
+          ctx.fillRect(x * cellW, z * cellH, cellW + 0.5, cellH + 0.5);
+        }
+      }
+    }
+
+    // Buildings
+    S.data.buildings.forEach(b => {
+      if (b.hp <= 0) return;
+      if (!S.isAllied(b.owner, pid) && !S.isTileExplored(b.gx, b.gz)) return;
+      const k = C.KINGDOMS[b.owner];
+      ctx.fillStyle = k ? k.hex : '#FF6644';
+      const s = b.type === 'pendopo' ? 5 : (b.type === 'barak' || b.type === 'dermaga' ? 4 : 3);
+      ctx.fillRect((b.gx + 0.5) * cellW - s / 2, (b.gz + 0.5) * cellH - s / 2, s, s);
+      // Player barak rally flag pin
+      if (b.owner === pid && b.type === 'barak' && b.rallyX != null && b.rallyZ != null) {
+        const rg = C.worldToGrid(b.rallyX, b.rallyZ);
+        ctx.fillStyle = '#FFE57A';
+        ctx.beginPath();
+        ctx.arc((rg.gx + 0.5) * cellW, (rg.gz + 0.5) * cellH, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+
+    // Units
+    S.data.units.forEach(u => {
+      if (u.hp <= 0) return;
+      const g = C.worldToGrid(u.x, u.z);
+      if (!S.isAllied(u.owner, pid) && !S.isTileVisible(g.gx, g.gz)) return;
+      const k = C.KINGDOMS[u.owner];
+      ctx.fillStyle = k ? k.hex : '#FFFFFF';
+      ctx.fillRect(g.gx * cellW - 0.5, g.gz * cellH - 0.5, 2.4, 2.4);
+    });
+
+    // White mist border fade matching 3D edge mist
+    const grad = ctx.createRadialGradient(W * 0.5, H * 0.5, W * 0.34, W * 0.5, H * 0.5, W * 0.56);
+    grad.addColorStop(0, 'rgba(240,246,250,0)');
+    grad.addColorStop(1, 'rgba(240,246,250,0.45)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Camera viewport box indicator
+    if (controls) {
+      const cg = C.worldToGrid(controls.target.x, controls.target.z);
+      const boxW = W * 0.24;
+      const boxH = H * 0.18;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect((cg.gx + 0.5) * cellW - boxW / 2, (cg.gz + 0.5) * cellH - boxH / 2, boxW, boxH);
     }
   }
 
@@ -1938,8 +2239,7 @@ KON.Engine = (function () {
     const fill = bar.userData.fill;
     fill.scale.x = Math.max(0.02, ratio);
     fill.position.x = -(bar.userData.baseWidth * (1 - ratio)) * 0.5;
-    if (isEnemy) bar.userData.fillMat.color.setHex(0xD95745);
-    else bar.userData.fillMat.color.setHex(ratio > 0.5 ? 0x76B352 : ratio > 0.25 ? 0xE0B143 : 0xD95745);
+    bar.userData.fillMat.color.setHex(isEnemy ? 0xD95745 : (ratio > 0.5 ? 0x76B352 : ratio > 0.25 ? 0xE0B143 : 0xD95745));
   }
 
   function haptic(ms) {
@@ -1950,31 +2250,34 @@ KON.Engine = (function () {
 
   function onResize() {
     if (!renderer || !camera) return;
-    const w = window.innerWidth, h = window.innerHeight;
-    camera.aspect = w / h;
+    camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
-    renderer.setSize(w, h);
+    renderer.setSize(window.innerWidth, window.innerHeight);
   }
 
-  function restartGame() {
+  function startMatch(opts) {
     setBuildMode(null);
     FX.clearAll();
     clearWorldGroup();
-    S.resetGame();
+    S.initMatch(opts);
     buildTerrainAndInstancedProps();
+    buildFogOfWarOverlay();
     S.data.buildings.forEach(b => spawnBuildingMesh(b));
     S.data.units.forEach(u => spawnUnitMesh(u));
+    // Auto-assign starter workers & fishing boat
+    S.data.units.forEach(u => {
+      if (u.owner === S.data.playerFactionId) {
+        if (u.type === 'pekerja') assignNearestResource(u);
+        if (u.type === 'perahu_ikan') assignNearestFishSpot(u);
+      }
+    });
     applyEnvironment();
+    focusCameraOnKingdom(S.data.playerFactionId);
+    updateFogVisuals();
     combatMoodTimer = 0;
     isUnderAttack = false;
-    if (KON.Audio) {
-      KON.Audio.setMusicMood('calm');
-      KON.Audio.play('build');
-    }
-    camera.position.set(16, 22, 26);
-    controls.target.set(-1.5, 0, 1.5);
-    controls.update();
-    if (onToast) onToast('Kerajaan dimulai ulang dari awal!');
+    if (KON.Audio) { KON.Audio.unlock(); KON.Audio.setMusicMood('calm'); KON.Audio.play('build'); }
+    if (onToast) onToast(`${C.KINGDOMS[S.data.playerFactionId].name} siap bertempur (${S.data.kingdomCount} kerajaan)!`);
     if (onUiSync) onUiSync();
   }
 
@@ -1984,17 +2287,23 @@ KON.Engine = (function () {
     lastTime = now;
 
     controls.update();
+    clampCamera();
     stepSimulation(dt);
     FX.update(dt);
     syncVisuals(dt, now * 0.001);
 
+    fogTimer += dt;
+    if (fogTimer >= 0.24) {
+      fogTimer = 0;
+      S.updateFogOfWar();
+      updateFogVisuals();
+    }
+
     const shake = FX.getShakeOffset();
     if (shake.x !== 0 || shake.y !== 0) {
-      camera.position.x += shake.x;
-      camera.position.y += shake.y;
+      camera.position.x += shake.x; camera.position.y += shake.y;
       renderer.render(scene, camera);
-      camera.position.x -= shake.x;
-      camera.position.y -= shake.y;
+      camera.position.x -= shake.x; camera.position.y -= shake.y;
     } else {
       renderer.render(scene, camera);
     }
@@ -2009,17 +2318,24 @@ KON.Engine = (function () {
   function clearSelection() {
     S.data.selectedUnitIds = [];
     S.data.selection = null;
+    S.data.rallyMode = null;
     updateSelectionRings();
     if (onUiSync) onUiSync();
   }
 
   return {
     init,
-    restartGame,
+    startMatch,
+    restartGame: () => startMatch({ playerFactionId: S.data.playerFactionId, kingdomCount: S.data.kingdomCount }),
     isUnderAttack: () => isUnderAttack,
     setBuildMode,
     rotateBuild,
     confirmBuild,
+    demolishSelected,
+    toggleAlliance,
+    toggleRallyMode,
+    jumpCameraTo,
+    renderMinimap,
     clearSelection,
     toggleSelectMode,
     selectAllArmy,

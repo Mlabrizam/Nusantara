@@ -50,6 +50,20 @@ KON.Models = (function () {
     return mats.teakLight;
   }
 
+  const kingdomMatCache = {};
+  function getKingdomMats(owner) {
+    if (kingdomMatCache[owner]) return kingdomMatCache[owner];
+    const k = KON.CONFIG.KINGDOMS[owner] || KON.CONFIG.KINGDOMS.majapahit;
+    const set = {
+      cloth: new THREE.MeshStandardMaterial({ color: k.cloth, roughness: 0.48, metalness: 0.16, flatShading: true }),
+      trim: new THREE.MeshStandardMaterial({ color: k.trim, roughness: 0.24, metalness: 0.78, flatShading: true }),
+      banner: new THREE.MeshStandardMaterial({ color: k.banner, roughness: 0.55, metalness: 0.1, side: THREE.DoubleSide }),
+      ring: k.ring
+    };
+    kingdomMatCache[owner] = set;
+    return set;
+  }
+
   function getWeaponMaterial(tier) {
     if (tier === 2) return mats.iron;
     if (tier === 3) return mats.pamor;
@@ -175,9 +189,10 @@ KON.Models = (function () {
 
   function createBuildingMesh(type, owner, tier) {
     const grp = new THREE.Group();
-    const isPlayer = owner === KON.CONFIG.PLAYER_ID;
+    const isPlayer = owner === KON.State.data.playerFactionId;
+    const kMats = getKingdomMats(owner);
     const wallMat = isPlayer ? getWallMaterial(tier || 1) : mats.andesiteDark;
-    const bannerMat = isPlayer ? mats.bannerPlayer : mats.bannerEnemy;
+    const bannerMat = kMats.banner;
     const torches = [];
 
     if (type === 'pendopo') {
@@ -485,14 +500,13 @@ KON.Models = (function () {
 
   function createUnitMesh(type, owner, weaponTier) {
     const grp = new THREE.Group();
-    const isPlayer = owner === KON.CONFIG.PLAYER_ID;
-    const bodyMat = isPlayer
-      ? (type === 'pekerja' ? mats.clothWorker : mats.clothPlayer)
-      : mats.clothEnemy;
+    const isPlayer = owner === KON.State.data.playerFactionId;
+    const kMats = getKingdomMats(owner);
+    const bodyMat = (isPlayer && type === 'pekerja') ? mats.clothWorker : kMats.cloth;
     const pantsMat = isPlayer
       ? (type === 'pekerja' ? mats.clothWorkerPants : mats.clothPlayerPants)
       : mats.clothEnemyPants;
-    const trimMat = isPlayer ? mats.goldBright : mats.clothEnemyTrim;
+    const trimMat = isPlayer ? mats.goldBright : kMats.trim;
     const wpnMat = isPlayer ? getWeaponMaterial(weaponTier || 1) : mats.iron;
 
     const weaponPivot = new THREE.Group();
@@ -583,7 +597,7 @@ KON.Models = (function () {
         const mh = idx === 0 ? 2.55 : 1.95;
         const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, mh, 6), mats.teakDark);
         mast.position.set(0, mh * 0.5 + 0.35, mz);
-        const sail = new THREE.Mesh(new THREE.PlaneGeometry(idx === 0 ? 1.55 : 1.25, idx === 0 ? 1.3 : 1.0), isPlayer ? mats.sailRoyal : mats.bannerEnemy);
+        const sail = new THREE.Mesh(new THREE.PlaneGeometry(idx === 0 ? 1.55 : 1.25, idx === 0 ? 1.3 : 1.0), kMats.banner);
         sail.position.set(0, mh * 0.58 + 0.32, mz - 0.05);
         const emblem = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), mats.goldBright);
         emblem.position.set(0, mh + 0.42, mz);
@@ -646,7 +660,7 @@ KON.Models = (function () {
       // Royal fluttering flag at rear
       const fPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.45, 5), mats.gold);
       fPole.position.set(-0.55, 1.65, -0.82);
-      const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.38), isPlayer ? mats.bannerPlayer : mats.bannerEnemy);
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.38), kMats.banner);
       flag.position.set(-0.28, 2.15, -0.82);
 
       bodyRoot.add(chassis, armorPlates, prow, frontDeck, weaponPivot, fPole, flag);
@@ -707,10 +721,10 @@ KON.Models = (function () {
         const pL = new THREE.Mesh(new THREE.SphereGeometry(0.13, 6, 5), mats.goldBright);
         pL.position.set(-0.24, 0.72, 0);
         const pR = pL.clone(); pR.position.x = 0.24;
-        const plume = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.28, 5), mats.clothPlayer);
+        const plume = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.28, 5), kMats.cloth);
         plume.position.set(0, 1.24, -0.06);
         plume.rotation.x = -0.35;
-        const cape = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.52, 0.05), mats.bannerPlayer);
+        const cape = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.52, 0.05), kMats.banner);
         cape.position.set(0, 0.52, -0.22);
         cape.rotation.x = 0.22;
         horseBodyGroup.add(cuirass, pL, pR, plume, cape);
@@ -724,7 +738,7 @@ KON.Models = (function () {
       tip.rotation.x = Math.PI / 2;
       tip.position.z = 1.65;
       tip.userData.isWeaponBlade = true;
-      const pennant = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.36), isPlayer ? mats.bannerPlayer : mats.bannerEnemy);
+      const pennant = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.36), kMats.banner);
       pennant.rotation.y = Math.PI / 2;
       pennant.position.set(0, -0.14, 1.25);
       weaponPivot.add(lance, tip, pennant);
@@ -760,7 +774,7 @@ KON.Models = (function () {
         pauldronL.position.set(-0.25, 0.96, 0);
         const pauldronR = pauldronL.clone();
         pauldronR.position.x = 0.25;
-        const cape = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.56, 0.045), mats.bannerPlayer);
+        const cape = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.56, 0.045), kMats.banner);
         cape.position.set(0, 0.68, -0.22);
         cape.rotation.x = 0.14;
         const sunBoss = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 0), mats.goldBright);
@@ -781,7 +795,7 @@ KON.Models = (function () {
       if (type === 'pekerja') {
         const hat = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.20, 8), mats.straw);
         hat.position.y = 1.36;
-        const ribbon = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.025, 4, 8), isPlayer ? mats.clothPlayer : mats.clothEnemy);
+        const ribbon = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.025, 4, 8), kMats.cloth);
         ribbon.rotation.x = Math.PI / 2;
         ribbon.position.y = 1.29;
         bodyRoot.add(hat, ribbon);
@@ -807,7 +821,7 @@ KON.Models = (function () {
         crest.position.set(0, 1.44, -0.04);
         bodyRoot.add(band, crest);
 
-        const shield = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.62, 0.42), isPlayer ? mats.clothPlayer : mats.clothEnemy);
+        const shield = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.62, 0.42), kMats.cloth);
         shield.position.set(-0.08, -0.18, 0.15);
         const shieldRim = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.20, 0.20), trimMat);
         shieldRim.position.set(-0.08, -0.18, 0.15);
@@ -822,9 +836,9 @@ KON.Models = (function () {
         blade.userData.isWeaponBlade = true;
         weaponPivot.add(shaft, blade);
       } else if (type === 'pemanah') {
-        const helm = new THREE.Mesh(new THREE.ConeGeometry(0.195, 0.26, 6), isRoyal ? mats.gold : (isPlayer ? mats.clothPlayer : mats.clothEnemy));
+        const helm = new THREE.Mesh(new THREE.ConeGeometry(0.195, 0.26, 6), isRoyal ? mats.gold : kMats.cloth);
         helm.position.y = 1.38;
-        const plume = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.18, 4), mats.clothPlayer);
+        const plume = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.18, 4), kMats.cloth);
         plume.position.set(0, 1.48, -0.08);
         plume.visible = isRoyal;
         const quiver = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.055, 0.42, 5), mats.teakDark);
@@ -854,10 +868,10 @@ KON.Models = (function () {
     const teamRing = new THREE.Mesh(
       teamRingGeo,
       new THREE.MeshBasicMaterial({
-        color: isPlayer ? (type === 'pekerja' || type === 'perahu_ikan' ? 0xF5D063 : 0xE64833) : 0x4E82E8,
+        color: isPlayer ? (type === 'pekerja' || type === 'perahu_ikan' ? 0xF5D063 : kMats.ring) : kMats.ring,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: isWaterUnit ? 0.32 : 0.45,
+        opacity: isWaterUnit ? 0.34 : 0.48,
         depthWrite: false
       })
     );
