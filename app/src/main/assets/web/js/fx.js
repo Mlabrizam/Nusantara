@@ -3,8 +3,9 @@ window.KON = window.KON || {};
 /**
  * Sistem Efek Perang & Object Pooling:
  * - Panah parabola + trail tipis + menancap sesaat di tanah/target
+ * - Bola meriam / batu pelontar parabola dengan asap & ledakan impact
  * - Busur tebasan senjata jarak dekat
- * - Partikel debu/percikan (berubah jadi cipratan air saat hujan)
+ * - Partikel debu/percikan/cipratan air (berubah sesuai hujan/sungai)
  * - Flash singkat & screen shake halus
  * Menyediakan fungsi publik spawnCombatEffect(type, startPos, endPos)
  */
@@ -15,24 +16,25 @@ KON.FX = (function () {
   let shakeIntensity = 0;
 
   const arrowPool = [];
+  const boulderPool = [];
   const slashPool = [];
   const particlePool = [];
   const ringPool = [];
 
   const ARROW_COUNT = 48;
+  const BOULDER_COUNT = 16;
   const SLASH_COUNT = 24;
-  const PARTICLE_COUNT = 180;
-  const RING_COUNT = 16;
+  const PARTICLE_COUNT = 220;
+  const RING_COUNT = 20;
 
   function init(targetScene) {
     scene = targetScene;
 
-    // Transient flash point light
-    flashLight = new THREE.PointLight(0xFFD080, 0, 12);
+    flashLight = new THREE.PointLight(0xFFD080, 0, 14);
     flashLight.position.set(0, -20, 0);
     scene.add(flashLight);
 
-    // 1. Arrow pool (shaft + fletching + thin trail line)
+    // 1. Arrow pool
     const shaftGeo = new THREE.CylinderGeometry(0.025, 0.032, 0.95, 5);
     shaftGeo.rotateX(Math.PI / 2);
     const tipGeo = new THREE.ConeGeometry(0.05, 0.18, 4);
@@ -83,7 +85,43 @@ KON.FX = (function () {
       });
     }
 
-    // 2. Melee slash arc pool
+    // 2. Heavy Boulder / Flaming Cannonball pool (for Tank Pelontar & Kapal Perang)
+    const boulderGeo = new THREE.DodecahedronGeometry(0.28, 0);
+    const boulderMat = new THREE.MeshStandardMaterial({
+      color: 0x3D3935,
+      emissive: 0xCC4A16,
+      emissiveIntensity: 0.85,
+      roughness: 0.65,
+      flatShading: true
+    });
+    const glowGeo = new THREE.SphereGeometry(0.36, 7, 6);
+    const glowMat = new THREE.MeshBasicMaterial({
+      color: 0xFF9F38,
+      transparent: true,
+      opacity: 0.35
+    });
+    for (let i = 0; i < BOULDER_COUNT; i++) {
+      const grp = new THREE.Group();
+      const rock = new THREE.Mesh(boulderGeo, boulderMat);
+      const glow = new THREE.Mesh(glowGeo, glowMat);
+      grp.add(rock, glow);
+      grp.visible = false;
+      scene.add(grp);
+
+      boulderPool.push({
+        active: false,
+        mesh: grp,
+        start: new THREE.Vector3(),
+        end: new THREE.Vector3(),
+        curPos: new THREE.Vector3(),
+        t: 0,
+        duration: 0.72,
+        arcHeight: 5.5,
+        smokeTimer: 0
+      });
+    }
+
+    // 3. Melee slash arc pool
     const slashGeo = new THREE.RingGeometry(0.55, 0.98, 12, 1, -Math.PI * 0.42, Math.PI * 0.84);
     slashGeo.rotateX(-Math.PI / 2);
     for (let i = 0; i < SLASH_COUNT; i++) {
@@ -100,7 +138,7 @@ KON.FX = (function () {
       slashPool.push({ active: false, mesh, mat, t: 0, duration: 0.22 });
     }
 
-    // 3. Particle pool (dust, sparks, rain splashes)
+    // 4. Particle pool
     const pGeo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
     for (let i = 0; i < PARTICLE_COUNT; i++) {
       const mat = new THREE.MeshBasicMaterial({
@@ -122,7 +160,7 @@ KON.FX = (function () {
       });
     }
 
-    // 4. Ground ring / aura / hit flash pool
+    // 5. Ground ring pool
     const ringGeo = new THREE.RingGeometry(0.35, 0.55, 18);
     ringGeo.rotateX(-Math.PI / 2);
     for (let i = 0; i < RING_COUNT; i++) {
@@ -141,7 +179,7 @@ KON.FX = (function () {
   }
 
   function addShake(amount) {
-    shakeIntensity = Math.min(0.45, Math.max(shakeIntensity, amount));
+    shakeIntensity = Math.min(0.55, Math.max(shakeIntensity, amount));
   }
 
   function triggerFlash(pos, colorHex, intensity) {
@@ -149,7 +187,7 @@ KON.FX = (function () {
     flashLight.position.set(pos.x, (pos.y || 0) + 1.1, pos.z);
     flashLight.color.setHex(colorHex || 0xFFD080);
     flashLight.intensity = intensity || 4.2;
-    flashTimer = 0.09;
+    flashTimer = 0.11;
   }
 
   function spawnParticles(pos, count, colorHex, speed, gravity, scale) {
@@ -159,20 +197,20 @@ KON.FX = (function () {
       if (!p.active) {
         p.active = true;
         p.t = 0;
-        p.duration = 0.28 + Math.random() * 0.34;
+        p.duration = 0.28 + Math.random() * 0.36;
         p.gravity = gravity;
         p.mat.color.setHex(colorHex);
         p.mat.opacity = 0.92;
         p.mesh.position.set(
-          pos.x + (Math.random() - 0.5) * 0.35,
-          (pos.y || 0.2) + Math.random() * 0.25,
-          pos.z + (Math.random() - 0.5) * 0.35
+          pos.x + (Math.random() - 0.5) * 0.42,
+          (pos.y || 0.2) + Math.random() * 0.28,
+          pos.z + (Math.random() - 0.5) * 0.42
         );
-        const s = (scale || 1) * (0.65 + Math.random() * 0.7);
+        const s = (scale || 1) * (0.65 + Math.random() * 0.75);
         p.mesh.scale.set(s, s, s);
         const angle = Math.random() * Math.PI * 2;
-        const spd = (0.4 + Math.random() * 0.8) * speed;
-        p.vel.set(Math.cos(angle) * spd, (0.6 + Math.random() * 0.9) * speed * 0.9, Math.sin(angle) * spd);
+        const spd = (0.4 + Math.random() * 0.85) * speed;
+        p.vel.set(Math.cos(angle) * spd, (0.6 + Math.random() * 0.95) * speed * 0.9, Math.sin(angle) * spd);
         p.mesh.visible = true;
         spawned++;
       }
@@ -197,10 +235,6 @@ KON.FX = (function () {
     }
   }
 
-  /**
-   * Fungsi publik sesuai spesifikasi:
-   * spawnCombatEffect(type, startPos, endPos)
-   */
   function spawnCombatEffect(type, startPos, endPos) {
     if (!scene) return;
     const isRain = KON.State.data.env.weather === 'hujan';
@@ -229,6 +263,31 @@ KON.FX = (function () {
           return;
         }
       }
+    } else if (type === 'boulder') {
+      for (let i = 0; i < boulderPool.length; i++) {
+        const b = boulderPool[i];
+        if (!b.active) {
+          b.active = true;
+          b.t = 0;
+          b.smokeTimer = 0;
+          b.start.set(s.x, s.y !== undefined ? s.y : 1.6, s.z);
+          b.end.set(e.x, e.y !== undefined ? e.y : 0.4, e.z);
+          b.curPos.copy(b.start);
+          const dist = b.start.distanceTo(b.end);
+          b.duration = Math.max(0.45, Math.min(0.95, dist * 0.068));
+          b.arcHeight = Math.max(2.6, Math.min(6.4, dist * 0.42));
+          b.mesh.position.copy(b.start);
+          b.mesh.visible = true;
+          spawnParticles(b.start, 8, 0xFF9C38, 2.2, 4.0, 1.0);
+          return;
+        }
+      }
+    } else if (type === 'explosion') {
+      spawnRing(s, 0xFF8C32, 4.8, 0.48);
+      spawnParticles(s, 14, 0xFFAA42, 4.2, 7.5, 1.25);
+      spawnParticles(s, 10, 0x57483C, 3.0, 8.8, 1.45);
+      triggerFlash(s, 0xFF9F38, 6.2);
+      addShake(0.28);
     } else if (type === 'slash') {
       for (let i = 0; i < slashPool.length; i++) {
         const sl = slashPool[i];
@@ -258,6 +317,9 @@ KON.FX = (function () {
       addShake(0.07);
     } else if (type === 'splash') {
       spawnParticles(s, 6, 0xA3CFEF, 2.2, 11.0, 0.68);
+    } else if (type === 'water_splash') {
+      spawnRing({ x: s.x, z: s.z }, 0x9EE4FF, 2.8, 0.65);
+      spawnParticles(s, 10, 0xC8F0FF, 2.3, 9.5, 0.85);
     } else if (type === 'hit_flash') {
       spawnRing(s, isRain ? 0x9BD0FF : 0xFFBA66, 2.0, 0.25);
       spawnParticles(s, 6, isRain ? 0xA9D6FA : 0xB59C7A, 2.0, 8.0, 0.9);
@@ -275,18 +337,24 @@ KON.FX = (function () {
     }
   }
 
+  function clearAll() {
+    arrowPool.forEach(a => { a.active = false; a.stuck = false; a.mesh.visible = false; a.trail.visible = false; });
+    boulderPool.forEach(b => { b.active = false; b.mesh.visible = false; });
+    slashPool.forEach(s => { s.active = false; s.mesh.visible = false; });
+    particlePool.forEach(p => { p.active = false; p.mesh.visible = false; });
+    ringPool.forEach(r => { r.active = false; r.mesh.visible = false; });
+    shakeIntensity = 0;
+    flashTimer = 0;
+    if (flashLight) flashLight.intensity = 0;
+  }
+
   function update(dt) {
     const isRain = KON.State.data.env.weather === 'hujan';
 
-    // Flash decay
     if (flashTimer > 0) {
       flashTimer -= dt;
-      if (flashTimer <= 0 && flashLight) {
-        flashLight.intensity = 0;
-      }
+      if (flashTimer <= 0 && flashLight) flashLight.intensity = 0;
     }
-
-    // Screen shake decay
     if (shakeIntensity > 0) {
       shakeIntensity = Math.max(0, shakeIntensity - dt * 0.95);
     }
@@ -295,7 +363,6 @@ KON.FX = (function () {
     for (let i = 0; i < arrowPool.length; i++) {
       const a = arrowPool[i];
       if (!a.active) continue;
-
       if (!a.stuck) {
         a.t += dt;
         const u = Math.min(1, a.t / a.duration);
@@ -305,11 +372,8 @@ KON.FX = (function () {
         a.mesh.position.copy(a.curPos);
         if (u > 0.01) {
           const dir = new THREE.Vector3().subVectors(a.curPos, a.prevPos);
-          if (dir.lengthSq() > 0.00001) {
-            a.mesh.lookAt(a.curPos.clone().add(dir));
-          }
+          if (dir.lengthSq() > 0.00001) a.mesh.lookAt(a.curPos.clone().add(dir));
         }
-        // Thin trail behind arrow
         const posAttr = a.trail.geometry.attributes.position;
         posAttr.setXYZ(0, a.prevPos.x, a.prevPos.y, a.prevPos.z);
         posAttr.setXYZ(1, a.curPos.x, a.curPos.y, a.curPos.z);
@@ -328,6 +392,29 @@ KON.FX = (function () {
           a.mesh.visible = false;
           a.trail.visible = false;
         }
+      }
+    }
+
+    // Boulders / Cannonballs
+    for (let i = 0; i < boulderPool.length; i++) {
+      const b = boulderPool[i];
+      if (!b.active) continue;
+      b.t += dt;
+      const u = Math.min(1, b.t / b.duration);
+      b.curPos.lerpVectors(b.start, b.end, u);
+      b.curPos.y += 4 * b.arcHeight * u * (1 - u);
+      b.mesh.position.copy(b.curPos);
+      b.mesh.rotation.x += dt * 7;
+      b.mesh.rotation.y += dt * 5;
+      b.smokeTimer -= dt;
+      if (b.smokeTimer <= 0) {
+        b.smokeTimer = 0.055;
+        spawnParticles(b.curPos, 2, 0xFFAE42, 0.7, 1.2, 0.65);
+      }
+      if (u >= 1) {
+        b.active = false;
+        b.mesh.visible = false;
+        spawnCombatEffect('explosion', b.end);
       }
     }
 
@@ -399,6 +486,7 @@ KON.FX = (function () {
   return {
     init,
     update,
+    clearAll,
     spawnCombatEffect,
     getShakeOffset
   };

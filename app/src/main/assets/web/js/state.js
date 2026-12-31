@@ -9,16 +9,16 @@ KON.State = (function () {
   let nextId = 1;
 
   const data = {
-    grid: [], // 30x30: { type: 'grass'|'court'|'water'|'forest'|'paddy'|'gold', occupiedBy: null, resAmount: 0 }
+    grid: [], // 42x42: { terrain: 'grass'|'court'|'water'|'bridge'|'forest'|'paddy'|'gold', occupiedBy, resourceAmount, fish }
     resources: {
-      wood: 280,
-      food: 240,
-      gold: 200
+      wood: 340,
+      food: 280,
+      gold: 240
     },
     factionTech: {
       tembok: 1,  // 1: Kayu, 2: Bata Merah, 3: Andesit
       senjata: 1, // 1: Perunggu, 2: Besi, 3: Pamor
-      istana: 1   // 1: Desa, 2: Kadipaten, 3: Keraton
+      istana: 1   // 1: Desa, 2: Kadipaten (membuka Tank Pelontar), 3: Keraton
     },
     env: {
       time: 'siang',   // 'siang' | 'malam'
@@ -26,29 +26,36 @@ KON.State = (function () {
     },
     buildings: [],
     units: [],
-    selection: null, // { kind: 'unit'|'building', id } for single inspection
-    selectedUnitIds: [], // multi-unit selection IDs (player units)
-    selectMode: false, // toggle marquee drag-box selection mode on mobile
-    buildMode: null, // buildingType string | null
+    fishSpots: [], // [{ gx, gz }]
+    selection: null,
+    selectedUnitIds: [],
+    selectMode: false,
+    buildMode: null,
     buildRot: 0, // 0 = Timur-Barat (E-W), 1 = Utara-Selatan (N-S)
-    ghostTile: { gx: 14, gz: 18, valid: true },
+    ghostTile: { gx: 22, gz: 25, valid: true },
     waveCount: 0,
-    waveTimer: 26
+    waveTimer: 30,
+    gameOver: false
   };
 
   function genId(prefix) {
     return prefix + '_' + (nextId++);
   }
 
-  // Deterministic pseudo-random so LAN clients can match terrain from seed
   let seed = 13379;
   function rand() {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   }
 
+  function riverCenterX(z) {
+    return Math.round(14 + Math.sin(z * 0.16) * 2.1);
+  }
+
   function initGrid() {
+    seed = 13379;
     data.grid = [];
+    data.fishSpots = [];
     for (let z = 0; z < C.GRID_SIZE; z++) {
       const row = [];
       for (let x = 0; x < C.GRID_SIZE; x++) {
@@ -57,16 +64,17 @@ KON.State = (function () {
           gz: z,
           terrain: 'grass',
           occupiedBy: null,
-          resourceAmount: 0
+          resourceAmount: 0,
+          fish: false
         });
       }
       data.grid.push(row);
     }
 
-    // Winding river/kanal Tarumanegara in northwest-west edge
+    // Wide winding Nusantara river (4 tiles wide so warships & fishing boats sail smoothly)
     for (let z = 0; z < C.GRID_SIZE; z++) {
-      const rx = Math.round(4 + Math.sin(z * 0.24) * 1.6);
-      for (let dx = 0; dx <= 1; dx++) {
+      const rx = riverCenterX(z);
+      for (let dx = -1; dx <= 2; dx++) {
         const tx = rx + dx;
         if (tx >= 0 && tx < C.GRID_SIZE) {
           data.grid[z][tx].terrain = 'water';
@@ -74,35 +82,60 @@ KON.State = (function () {
       }
     }
 
-    // Shallow crossing ford near player base
-    for (let x = 3; x <= 6; x++) {
-      data.grid[15][x].terrain = 'court';
-    }
+    // Two scenic wooden river bridges so armies can cross while boats sail underneath
+    [19, 20, 30, 31].forEach(bz => {
+      for (let x = 0; x < C.GRID_SIZE; x++) {
+        if (data.grid[bz][x].terrain === 'water') {
+          data.grid[bz][x].terrain = 'bridge';
+        }
+      }
+    });
 
-    // Central Majapahit courtyard around (13..16, 13..16)
-    for (let z = 11; z <= 18; z++) {
-      for (let x = 10; x <= 18; x++) {
-        const dist = Math.hypot(x - 14, z - 14.5);
-        if (dist < 4.5 && data.grid[z][x].terrain !== 'water') {
+    // Rich fish spots along the river for Kapal Nelayan
+    [6, 10, 14, 17, 23, 27, 34, 38].forEach((fz, i) => {
+      const rx = riverCenterX(fz) + (i % 2 === 0 ? 0 : 1);
+      if (inBounds(rx, fz) && data.grid[fz][rx].terrain === 'water') {
+        data.grid[fz][rx].fish = true;
+        data.fishSpots.push({ gx: rx, gz: fz });
+      }
+    });
+
+    // Central Majapahit courtyard east of the river (20..28, 17..24)
+    for (let z = 16; z <= 25; z++) {
+      for (let x = 19; x <= 29; x++) {
+        const dist = Math.hypot(x - 23.5, z - 20.5);
+        if (dist < 5.0 && data.grid[z][x].terrain === 'grass') {
           data.grid[z][x].terrain = 'court';
         }
       }
     }
 
-    // Enemy ridge ground in northeast corner
-    for (let z = 3; z <= 8; z++) {
-      for (let x = 22; x <= 27; x++) {
-        if (data.grid[z][x].terrain !== 'water') {
+    // Connect courtyard road to the royal bridge at z=19..20
+    for (let z = 19; z <= 20; z++) {
+      for (let x = 15; x <= 22; x++) {
+        if (data.grid[z][x].terrain === 'grass') data.grid[z][x].terrain = 'court';
+      }
+      for (let x = 8; x <= 13; x++) {
+        if (data.grid[z][x].terrain === 'grass') data.grid[z][x].terrain = 'court';
+      }
+    }
+
+    // Enemy ridge outpost in far northeast (32..38, 4..10)
+    for (let z = 4; z <= 10; z++) {
+      for (let x = 32; x <= 38; x++) {
+        if (data.grid[z][x].terrain === 'grass') {
           data.grid[z][x].terrain = 'court';
         }
       }
     }
 
-    // Rice paddy terraces (Pangan) near player village
+    // Rice paddy terraces (Pangan)
     const paddyZones = [
-      { cx: 10, cz: 19, r: 2.3 },
-      { cx: 17, cz: 19, r: 1.9 },
-      { cx: 11, cz: 8, r: 2.0 }
+      { cx: 21, cz: 27, r: 2.3 },
+      { cx: 27, cz: 27, r: 2.0 },
+      { cx: 20, cz: 13, r: 2.0 },
+      { cx: 7, cz: 19, r: 2.2 },
+      { cx: 33, cz: 25, r: 2.1 }
     ];
     paddyZones.forEach(p => {
       for (let z = Math.floor(p.cz - p.r); z <= Math.ceil(p.cz + p.r); z++) {
@@ -111,7 +144,7 @@ KON.State = (function () {
             const tile = data.grid[z][x];
             if (tile.terrain === 'grass') {
               tile.terrain = 'paddy';
-              tile.resourceAmount = 420;
+              tile.resourceAmount = 520;
             }
           }
         }
@@ -120,28 +153,31 @@ KON.State = (function () {
 
     // Gold / Andesite ore veins (Emas)
     const goldSpots = [
-      [19, 13], [20, 13], [19, 14],
-      [9, 12], [8, 12],
-      [15, 22], [16, 22],
-      [25, 19], [26, 19], [25, 20]
+      [29, 21], [30, 21], [29, 22],
+      [27, 13], [28, 13],
+      [24, 33], [25, 33],
+      [35, 19], [36, 19], [35, 20],
+      [6, 12], [7, 12], [6, 13],
+      [5, 29], [6, 29]
     ];
     goldSpots.forEach(([x, z]) => {
       if (inBounds(x, z) && data.grid[z][x].terrain === 'grass') {
         data.grid[z][x].terrain = 'gold';
-        data.grid[z][x].resourceAmount = 650;
+        data.grid[z][x].resourceAmount = 750;
       }
     });
 
     // Teak / Tropical Forest clusters (Kayu)
     const forestClusters = [
-      { cx: 8, cz: 5, r: 3.1 },
-      { cx: 15, cz: 4, r: 2.8 },
-      { cx: 23, cz: 14, r: 2.7 },
-      { cx: 7, cz: 25, r: 3.2 },
-      { cx: 22, cz: 25, r: 3.0 },
-      { cx: 18, cz: 9, r: 1.8 },
-      { cx: 2, cz: 8, r: 2.2 },
-      { cx: 2, cz: 22, r: 2.1 }
+      { cx: 29, cz: 15, r: 2.3 },
+      { cx: 24, cz: 6, r: 3.1 },
+      { cx: 34, cz: 15, r: 2.6 },
+      { cx: 35, cz: 33, r: 3.4 },
+      { cx: 22, cz: 37, r: 3.0 },
+      { cx: 5, cz: 6, r: 3.0 },
+      { cx: 5, cz: 25, r: 2.6 },
+      { cx: 6, cz: 36, r: 3.1 },
+      { cx: 38, cz: 26, r: 2.4 }
     ];
     forestClusters.forEach(f => {
       for (let z = Math.floor(f.cz - f.r); z <= Math.ceil(f.cz + f.r); z++) {
@@ -150,21 +186,21 @@ KON.State = (function () {
             const tile = data.grid[z][x];
             if (tile.terrain === 'grass' && Math.hypot(x - f.cx, z - f.cz) <= f.r * (0.72 + rand() * 0.35)) {
               tile.terrain = 'forest';
-              tile.resourceAmount = 320;
+              tile.resourceAmount = 380;
             }
           }
         }
       }
     });
 
-    // Scatter a few single perimeter trees for lush depth
-    for (let i = 0; i < 24; i++) {
+    // Scattered perimeter trees for lush depth on the wider map
+    for (let i = 0; i < 42; i++) {
       const tx = Math.floor(rand() * C.GRID_SIZE);
       const tz = Math.floor(rand() * C.GRID_SIZE);
       const tile = data.grid[tz][tx];
-      if (tile.terrain === 'grass' && Math.hypot(tx - 14, tz - 14.5) > 7.5 && Math.hypot(tx - 24, tz - 6) > 4.5) {
+      if (tile.terrain === 'grass' && Math.hypot(tx - 23.5, tz - 20.5) > 8.5 && Math.hypot(tx - 35, tz - 7) > 5.0) {
         tile.terrain = 'forest';
-        tile.resourceAmount = 260;
+        tile.resourceAmount = 300;
       }
     }
   }
@@ -176,6 +212,31 @@ KON.State = (function () {
   function getTile(gx, gz) {
     if (!inBounds(gx, gz)) return null;
     return data.grid[gz][gx];
+  }
+
+  function isWaterNavigable(gx, gz) {
+    const t = getTile(gx, gz);
+    return !!(t && (t.terrain === 'water' || t.terrain === 'bridge'));
+  }
+
+  function hasAdjacentWater(gx, gz) {
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (let i = 0; i < dirs.length; i++) {
+      const t = getTile(gx + dirs[i][0], gz + dirs[i][1]);
+      if (t && t.terrain === 'water') return true;
+    }
+    return false;
+  }
+
+  function findAdjacentWaterTile(gx, gz) {
+    const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1], [-2, 0], [2, 0], [-1, 1], [-1, -1]];
+    for (let i = 0; i < dirs.length; i++) {
+      const nx = gx + dirs[i][0];
+      const nz = gz + dirs[i][1];
+      const t = getTile(nx, nz);
+      if (t && t.terrain === 'water') return { gx: nx, gz: nz };
+    }
+    return { gx: riverCenterX(gz), gz };
   }
 
   function canAfford(cost) {
@@ -200,7 +261,7 @@ KON.State = (function () {
       if (data.units[i].owner === C.PLAYER_ID && data.units[i].hp > 0) used++;
     }
     const istanaBonus = C.TECHS.istana.tiers[data.factionTech.istana - 1].popBonus || 0;
-    let cap = 5 + istanaBonus;
+    let cap = 8 + istanaBonus;
     for (let i = 0; i < data.buildings.length; i++) {
       const b = data.buildings[i];
       if (b.owner === C.PLAYER_ID && b.hp > 0) {
@@ -214,12 +275,35 @@ KON.State = (function () {
     return C.TECHS.senjata.tiers[data.factionTech.senjata - 1].atkMult;
   }
 
+  function getUnitHpMult() {
+    return C.TECHS.senjata.tiers[data.factionTech.senjata - 1].hpMult || 1.0;
+  }
+
+  function getPlayerArmor() {
+    // Royal damage reduction so player soldiers are durable & don't die easily
+    return Math.min(0.58, 0.28 + (data.factionTech.istana - 1) * 0.10 + (data.factionTech.senjata - 1) * 0.08);
+  }
+
   function getWallHpMult() {
     return C.TECHS.tembok.tiers[data.factionTech.tembok - 1].hpMult;
   }
 
   function getIstanaHpMult() {
     return C.TECHS.istana.tiers[data.factionTech.istana - 1].hpMult;
+  }
+
+  function isUnitUnlocked(unitType) {
+    const def = C.UNITS[unitType];
+    if (!def) return { ok: false, reason: 'Tidak dikenal' };
+    if (def.requiresTech) {
+      if (def.requiresTech.istana && data.factionTech.istana < def.requiresTech.istana) {
+        return { ok: false, reason: 'Butuh Istana Lv.' + def.requiresTech.istana };
+      }
+      if (def.requiresTech.senjata && data.factionTech.senjata < def.requiresTech.senjata) {
+        return { ok: false, reason: 'Butuh Senjata Lv.' + def.requiresTech.senjata };
+      }
+    }
+    return { ok: true, reason: '' };
   }
 
   function canPlaceBuilding(type, gx, gz) {
@@ -231,10 +315,19 @@ KON.State = (function () {
         const tile = getTile(gx + dx, gz + dz);
         if (!tile) return false;
         if (tile.occupiedBy) return false;
-        if (tile.terrain === 'water' || tile.terrain === 'forest' || tile.terrain === 'paddy' || tile.terrain === 'gold') {
+        if (
+          tile.terrain === 'water' ||
+          tile.terrain === 'bridge' ||
+          tile.terrain === 'forest' ||
+          tile.terrain === 'paddy' ||
+          tile.terrain === 'gold'
+        ) {
           return false;
         }
       }
+    }
+    if (def.requiresWaterAdj && !hasAdjacentWater(gx, gz)) {
+      return false;
     }
     return true;
   }
@@ -279,13 +372,19 @@ KON.State = (function () {
 
   function getBuildingTier(type) {
     if (type === 'tembok' || type === 'gerbang' || type === 'menara') return data.factionTech.tembok;
-    if (type === 'pendopo' || type === 'bale') return data.factionTech.istana;
+    if (type === 'pendopo' || type === 'bale' || type === 'dermaga') return data.factionTech.istana;
     return data.factionTech.senjata;
   }
 
   function addUnit(type, x, z, owner) {
     const def = C.UNITS[type];
-    const atkMult = owner === C.PLAYER_ID ? getWeaponAtkMult() : 1.0;
+    const isPlayer = owner === C.PLAYER_ID;
+    const atkMult = isPlayer ? getWeaponAtkMult() : 1.0;
+    const hpMult = isPlayer ? getUnitHpMult() : 1.0;
+    const baseHp = isPlayer ? def.hp : (def.enemyHp || def.hp);
+    const baseAtk = isPlayer ? def.attack : (def.enemyAttack || def.attack);
+    const maxHp = Math.round(baseHp * hpMult);
+
     const u = {
       id: genId('u'),
       type,
@@ -293,12 +392,17 @@ KON.State = (function () {
       x,
       z,
       rotY: 0,
-      hp: def.hp,
-      maxHp: def.hp,
-      attack: Math.round(def.attack * atkMult),
+      hp: maxHp,
+      maxHp,
+      attack: Math.round(baseAtk * atkMult),
       range: def.range,
       speed: def.speed,
       cooldown: def.cooldown,
+      splashRadius: def.splashRadius || 0,
+      isWater: !!def.isWater,
+      isSiege: !!def.isSiege,
+      isShipCombat: !!def.isShipCombat,
+      gatherRate: def.gatherRate || 14,
       attackCd: 0,
       task: 'idle', // 'idle'|'move'|'gather'|'return'|'attack'
       targetPos: null,
@@ -307,8 +411,7 @@ KON.State = (function () {
       carryType: null,
       carryAmount: 0,
       gatherTimer: 0,
-      // 3-phase melee animation state
-      animPhase: 'idle', // 'idle'|'raise'|'strike'|'recover'
+      animPhase: 'idle',
       animTimer: 0,
       walkPhase: Math.random() * Math.PI * 2
     };
@@ -341,70 +444,129 @@ KON.State = (function () {
       resources: data.resources,
       factionTech: data.factionTech,
       env: data.env,
+      waveCount: data.waveCount,
+      gameOver: data.gameOver,
       buildings: data.buildings.map(b => ({ id: b.id, type: b.type, owner: b.owner, gx: b.gx, gz: b.gz, rot: b.rot || 0, hp: b.hp })),
       units: data.units.map(u => ({ id: u.id, type: u.type, owner: u.owner, x: +u.x.toFixed(2), z: +u.z.toFixed(2), hp: u.hp }))
     });
   }
 
   function initStarterKingdom() {
-    initGrid();
-    // Starter Player Base (Majapahit / Tarumanegara courtyard)
-    addBuilding('pendopo', 13, 13, C.PLAYER_ID);
-    addBuilding('bale', 11, 13, C.PLAYER_ID);
-    addBuilding('barak', 15, 16, C.PLAYER_ID);
-    addBuilding('menara', 17, 12, C.PLAYER_ID);
-    addBuilding('gerbang', 14, 17, C.PLAYER_ID);
-    addBuilding('tembok', 13, 17, C.PLAYER_ID);
-    addBuilding('tembok', 12, 17, C.PLAYER_ID);
+    data.buildings = [];
+    data.units = [];
+    data.selection = null;
+    data.selectedUnitIds = [];
+    data.selectMode = false;
+    data.buildMode = null;
+    data.buildRot = 0;
+    data.ghostTile = { gx: 22, gz: 25, valid: true };
+    data.waveCount = 0;
+    data.waveTimer = 32;
+    data.gameOver = false;
+    data.resources = { wood: 340, food: 280, gold: 240 };
+    data.factionTech = { tembok: 1, senjata: 1, istana: 1 };
+    nextId = 1;
 
-    // Starter Player Units
-    const p1 = C.gridToWorld(12, 15);
-    const p2 = C.gridToWorld(11, 16);
-    const p3 = C.gridToWorld(15, 12);
+    initGrid();
+
+    // Starter Player Base (Majapahit courtyard east of the winding river)
+    addBuilding('pendopo', 22, 19, C.PLAYER_ID);
+    addBuilding('bale', 20, 19, C.PLAYER_ID);
+    addBuilding('barak', 24, 22, C.PLAYER_ID);
+    addBuilding('menara', 27, 18, C.PLAYER_ID);
+    addBuilding('gerbang', 23, 24, C.PLAYER_ID, 0);
+    addBuilding('tembok', 22, 24, C.PLAYER_ID, 0);
+    addBuilding('tembok', 21, 24, C.PLAYER_ID, 0);
+    addBuilding('tembok', 24, 24, C.PLAYER_ID, 0);
+
+    // Starter Dermaga (Wooden Dock) right on the east bank of the river!
+    let dockGx = null;
+    const dockGz = 22;
+    for (let x = riverCenterX(dockGz) + 2; x <= riverCenterX(dockGz) + 5; x++) {
+      const t = getTile(x, dockGz);
+      if (t && t.terrain !== 'water' && t.terrain !== 'bridge' && !t.occupiedBy && hasAdjacentWater(x, dockGz)) {
+        t.terrain = 'court';
+        dockGx = x;
+        break;
+      }
+    }
+    let starterDock = null;
+    if (dockGx !== null) {
+      starterDock = addBuilding('dermaga', dockGx, dockGz, C.PLAYER_ID, 0);
+    }
+
+    // Starter Player Land Workers
+    const p1 = C.gridToWorld(21, 22);
+    const p2 = C.gridToWorld(25, 19);
+    const p3 = C.gridToWorld(26, 21);
     const w1 = addUnit('pekerja', p1.x, p1.z, C.PLAYER_ID);
     const w2 = addUnit('pekerja', p2.x, p2.z, C.PLAYER_ID);
     const w3 = addUnit('pekerja', p3.x, p3.z, C.PLAYER_ID);
 
-    // Auto-assign starter workers to gather nearby paddy, forest, and gold for a lively world!
     w1.task = 'gather';
-    w1.resourceTile = { gx: 10, gz: 19, kind: 'food' };
+    w1.resourceTile = { gx: 21, gz: 27, kind: 'food' };
     w2.task = 'gather';
-    w2.resourceTile = { gx: 18, gz: 9, kind: 'wood' };
+    w2.resourceTile = { gx: 29, gz: 15, kind: 'wood' };
     w3.task = 'gather';
-    w3.resourceTile = { gx: 19, gz: 13, kind: 'gold' };
+    w3.resourceTile = { gx: 29, gz: 21, kind: 'gold' };
 
-    const g1 = C.gridToWorld(16, 14);
-    const g2 = C.gridToWorld(17, 15);
-    const g3 = C.gridToWorld(15, 11);
-    const g4 = C.gridToWorld(16, 12);
+    // Starter Royal Armored Army
+    const g1 = C.gridToWorld(25, 20);
+    const g2 = C.gridToWorld(26, 22);
+    const g3 = C.gridToWorld(24, 18);
+    const g4 = C.gridToWorld(26, 19);
     addUnit('tombak', g1.x, g1.z, C.PLAYER_ID);
     addUnit('tombak', g2.x, g2.z, C.PLAYER_ID);
     addUnit('pemanah', g3.x, g3.z, C.PLAYER_ID);
     addUnit('kavaleri', g4.x, g4.z, C.PLAYER_ID);
 
-    // Enemy Outpost (Raider camp in Northeast)
-    addBuilding('menara', 24, 5, C.ENEMY_ID);
-    addBuilding('bale', 25, 7, C.ENEMY_ID);
-    const e1 = C.gridToWorld(23, 6);
-    const e2 = C.gridToWorld(24, 7);
-    const e3 = C.gridToWorld(22, 5);
+    // Starter Fleet: Kapal Nelayan (auto-fishing!) & Kapal Perang (guarding river)
+    const fishTile = findAdjacentWaterTile(dockGx !== null ? dockGx : 18, 22);
+    const fishPos = C.gridToWorld(fishTile.gx, fishTile.gz);
+    const fBoat = addUnit('perahu_ikan', fishPos.x, fishPos.z, C.PLAYER_ID);
+    fBoat.task = 'gather';
+    fBoat.resourceTile = { gx: data.fishSpots[4] ? data.fishSpots[4].gx : fishTile.gx, gz: data.fishSpots[4] ? data.fishSpots[4].gz : 23, kind: 'food' };
+
+    const warGz = 18;
+    const warPos = C.gridToWorld(riverCenterX(warGz), warGz);
+    addUnit('kapal_perang', warPos.x, warPos.z, C.PLAYER_ID);
+
+    // Enemy Outpost (Raider camp in Far Northeast)
+    addBuilding('menara', 35, 6, C.ENEMY_ID);
+    addBuilding('bale', 36, 8, C.ENEMY_ID);
+    const e1 = C.gridToWorld(34, 7);
+    const e2 = C.gridToWorld(35, 8);
+    const e3 = C.gridToWorld(33, 6);
     addUnit('tombak', e1.x, e1.z, C.ENEMY_ID);
     addUnit('tombak', e2.x, e2.z, C.ENEMY_ID);
     addUnit('pemanah', e3.x, e3.z, C.ENEMY_ID);
+
+    // Keep starter dock reference consistent
+    if (starterDock) {
+      data.ghostTile = { gx: 22, gz: 25, valid: canPlaceBuilding('tembok', 22, 25) };
+    }
   }
 
   return {
     data,
+    riverCenterX,
     initStarterKingdom,
+    resetGame: initStarterKingdom,
     inBounds,
     getTile,
+    isWaterNavigable,
+    hasAdjacentWater,
+    findAdjacentWaterTile,
     canAfford,
     spend,
     getPopulation,
     getWeaponAtkMult,
+    getUnitHpMult,
+    getPlayerArmor,
     getWallHpMult,
     getIstanaHpMult,
     getBuildingTier,
+    isUnitUnlocked,
     canPlaceBuilding,
     addBuilding,
     addUnit,

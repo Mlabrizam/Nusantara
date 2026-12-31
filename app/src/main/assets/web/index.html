@@ -153,6 +153,21 @@
     </div>
   </div>
 
+  <!-- Game Over Modal -->
+  <div id="gameover-modal" class="lan-modal hidden" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
+    <div class="lan-card gameover-card">
+      <div class="gameover-crest"></div>
+      <h2 id="gameover-title">Kerajaan Runtuh</h2>
+      <p class="gameover-sub">Seluruh bangunan kerajaan telah hancur.</p>
+      <div class="gameover-stats">
+        <div class="go-stat"><span id="go-wave">0</span><small>Gelombang</small></div>
+        <div class="go-stat"><span id="go-era">Desa</span><small>Era</small></div>
+        <div class="go-stat"><span id="go-gold">0</span><small>Emas</small></div>
+      </div>
+      <button id="btn-restart" class="pill-btn confirm gameover-btn">Main Lagi</button>
+    </div>
+  </div>
+
   <!-- Splash Title Overlay (fades quickly once WebGL ready) -->
   <div id="title-splash" class="title-splash">
     <div class="splash-crest">

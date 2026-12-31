@@ -822,3 +822,96 @@ body.mode-rain .atmosphere-overlay {
     bottom: calc(var(--safe-bottom) + 104px);
   }
 }
+
+/* Under-attack battle mood indicator pulse on raid button */
+.icon-toggle.accent.battle-active {
+  background: rgba(178, 36, 26, 0.92);
+  border-color: #FFD066;
+  animation: battlePulse 0.95s ease-in-out infinite;
+}
+
+@keyframes battlePulse {
+  0%, 100% { box-shadow: 0 0 8px rgba(235, 80, 50, 0.55); transform: scale(1); }
+  50% { box-shadow: 0 0 18px rgba(255, 190, 70, 0.85); transform: scale(1.06); }
+}
+
+.act-btn.locked {
+  opacity: 0.56;
+  border-style: dashed;
+}
+
+.act-lvl.lock-badge {
+  background: rgba(120, 48, 36, 0.9);
+  color: #FFE4B8;
+}
+
+/* Game Over Modal */
+.gameover-card {
+  text-align: center;
+  padding: 24px 20px 22px;
+  border-color: rgba(217, 87, 69, 0.65);
+  background: linear-gradient(180deg, rgba(38, 18, 14, 0.97), rgba(18, 13, 10, 0.98));
+}
+
+.gameover-crest {
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #D95745 18%, #6E241C 68%, transparent 72%);
+  box-shadow: 0 0 28px rgba(217, 87, 69, 0.55);
+}
+
+.gameover-card h2 {
+  margin: 0;
+  font-size: 22px;
+  color: #FFD27A;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.gameover-sub {
+  margin: 6px 0 16px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.gameover-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.go-stat {
+  background: rgba(255, 244, 224, 0.05);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 10px 6px;
+}
+
+.go-stat span {
+  display: block;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.go-stat small {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.gameover-btn {
+  width: 100%;
+  min-height: 48px;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+

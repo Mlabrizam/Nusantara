@@ -1,17 +1,25 @@
 window.KON = window.KON || {};
 
 /**
- * Sistem Audio & Musik Latar (semua aset di app/src/main/assets/audio/).
- * Dari web/index.html path relatifnya adalah "../audio/<nama>.wav"
- * sehingga pengguna dapat mengedit / mengganti file audio secara bebas.
+ * Sistem Audio & Musik Latar Dinamis (semua aset di app/src/main/assets/audio/).
+ * - bgm_nusantara.wav : musik tenang saat damai / tidak ada serangan
+ * - bgm_battle.wav    : musik menegangkan saat musuh menyerang
+ * Semua file bisa diedit atau diganti bebas oleh pengguna.
  */
 KON.Audio = (function () {
   const BASE = '../audio/';
   let muted = false;
   let unlocked = false;
-  let bgm = null;
+  let bgmCalm = null;
+  let bgmBattle = null;
+  let currentMood = 'calm'; // 'calm' | 'battle'
+  let calmGain = 1.0;
+  let battleGain = 0.0;
+  const CALM_VOL = 0.28;
+  const BATTLE_VOL = 0.32;
   const pools = {};
   const lastPlayed = {};
+  let fadeTimer = null;
 
   const SFX_CONFIG = {
     click:  { file: 'sfx_click.wav',  pool: 4, vol: 0.45, cooldown: 50 },
@@ -19,18 +27,59 @@ KON.Audio = (function () {
     build:  { file: 'sfx_build.wav',  pool: 3, vol: 0.65, cooldown: 120 },
     sword:  { file: 'sfx_sword.wav',  pool: 5, vol: 0.50, cooldown: 110 },
     arrow:  { file: 'sfx_arrow.wav',  pool: 5, vol: 0.42, cooldown: 95 },
+    cannon: { file: 'sfx_cannon.wav', pool: 4, vol: 0.62, cooldown: 180 },
     chop:   { file: 'sfx_chop.wav',   pool: 4, vol: 0.55, cooldown: 260 },
-    step:   { file: 'sfx_step.wav',   pool: 4, vol: 0.30, cooldown: 220 },
-    horse:  { file: 'sfx_horse.wav',  pool: 3, vol: 0.42, cooldown: 320 },
-    horn:   { file: 'sfx_horn.wav',   pool: 2, vol: 0.58, cooldown: 1500 }
+    step:   { file: 'sfx_step.wav',   pool: 4, vol: 0.28, cooldown: 240 },
+    horse:  { file: 'sfx_horse.wav',  pool: 3, vol: 0.40, cooldown: 320 },
+    horn:   { file: 'sfx_horn.wav',   pool: 2, vol: 0.62, cooldown: 1500 }
   };
+
+  function applyBgmVolumes() {
+    if (bgmCalm) bgmCalm.volume = muted ? 0 : Math.max(0, Math.min(1, calmGain * CALM_VOL));
+    if (bgmBattle) bgmBattle.volume = muted ? 0 : Math.max(0, Math.min(1, battleGain * BATTLE_VOL));
+  }
+
+  function startFadeLoop() {
+    if (fadeTimer) return;
+    fadeTimer = setInterval(() => {
+      const targetCalm = currentMood === 'calm' ? 1.0 : 0.0;
+      const targetBattle = currentMood === 'battle' ? 1.0 : 0.0;
+      const step = 0.06;
+      if (Math.abs(calmGain - targetCalm) > 0.005) {
+        calmGain += (targetCalm - calmGain) * 0.14 + (targetCalm > calmGain ? step * 0.25 : -step * 0.25);
+        calmGain = Math.max(0, Math.min(1, calmGain));
+      } else {
+        calmGain = targetCalm;
+      }
+      if (Math.abs(battleGain - targetBattle) > 0.005) {
+        battleGain += (targetBattle - battleGain) * 0.14 + (targetBattle > battleGain ? step * 0.35 : -step * 0.25);
+        battleGain = Math.max(0, Math.min(1, battleGain));
+      } else {
+        battleGain = targetBattle;
+      }
+      applyBgmVolumes();
+
+      if (unlocked && !muted) {
+        if (battleGain > 0.02 && bgmBattle && bgmBattle.paused) bgmBattle.play().catch(() => {});
+        if (calmGain > 0.02 && bgmCalm && bgmCalm.paused) bgmCalm.play().catch(() => {});
+        if (battleGain <= 0.005 && bgmBattle && !bgmBattle.paused) bgmBattle.pause();
+        if (calmGain <= 0.005 && bgmCalm && !bgmCalm.paused) bgmCalm.pause();
+      }
+    }, 90);
+  }
 
   function init() {
     try {
-      bgm = new Audio(BASE + 'bgm_nusantara.wav');
-      bgm.loop = true;
-      bgm.volume = 0.24;
-      bgm.preload = 'auto';
+      bgmCalm = new Audio(BASE + 'bgm_nusantara.wav');
+      bgmCalm.loop = true;
+      bgmCalm.preload = 'auto';
+
+      bgmBattle = new Audio(BASE + 'bgm_battle.wav');
+      bgmBattle.loop = true;
+      bgmBattle.preload = 'auto';
+
+      applyBgmVolumes();
+      startFadeLoop();
 
       Object.keys(SFX_CONFIG).forEach(key => {
         const cfg = SFX_CONFIG[key];
@@ -50,23 +99,36 @@ KON.Audio = (function () {
   function unlock() {
     if (unlocked) return;
     unlocked = true;
-    if (!muted && bgm) {
-      bgm.play().catch(() => {});
+    applyBgmVolumes();
+    if (!muted) {
+      if (currentMood === 'calm' && bgmCalm) bgmCalm.play().catch(() => {});
+      if (currentMood === 'battle' && bgmBattle) bgmBattle.play().catch(() => {});
+    }
+  }
+
+  function setMusicMood(mood) {
+    const next = mood === 'battle' ? 'battle' : 'calm';
+    if (next === currentMood) return;
+    currentMood = next;
+    if (unlocked && !muted) {
+      if (next === 'battle' && bgmBattle && bgmBattle.paused) bgmBattle.play().catch(() => {});
+      if (next === 'calm' && bgmCalm && bgmCalm.paused) bgmCalm.play().catch(() => {});
     }
   }
 
   function toggleMute() {
     muted = !muted;
-    if (bgm) {
-      if (muted) bgm.pause();
-      else bgm.play().catch(() => {});
+    if (muted) {
+      if (bgmCalm) bgmCalm.pause();
+      if (bgmBattle) bgmBattle.pause();
+    } else if (unlocked) {
+      applyBgmVolumes();
+      if (calmGain > 0.02 && bgmCalm) bgmCalm.play().catch(() => {});
+      if (battleGain > 0.02 && bgmBattle) bgmBattle.play().catch(() => {});
     }
     return muted;
   }
 
-  /**
-   * Mainkan SFX biasa atau dengan attenuasi jarak kamera (spatialGain 0..1).
-   */
   function play(key, gainScale) {
     if (muted || !pools[key]) return;
     const cfg = SFX_CONFIG[key];
@@ -86,9 +148,6 @@ KON.Audio = (function () {
     } catch (e) {}
   }
 
-  /**
-   * Hitung volume berdasarkan jarak dunia antara sumber suara & titik fokus kamera.
-   */
   function playSpatial(key, worldX, worldZ, cameraTarget, maxDist) {
     if (muted || !cameraTarget) return;
     const dist = Math.hypot(worldX - cameraTarget.x, worldZ - cameraTarget.z);
@@ -102,6 +161,8 @@ KON.Audio = (function () {
     init,
     unlock,
     toggleMute,
+    setMusicMood,
+    getMood: () => currentMood,
     isMuted: () => muted,
     play,
     playSpatial
