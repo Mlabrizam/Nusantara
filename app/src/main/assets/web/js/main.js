@@ -24,7 +24,11 @@
       KON.Engine.setBuildMode(null);
       return true;
     }
-    if (KON.State.data.selection) {
+    if (KON.State.data.selectMode) {
+      KON.Engine.toggleSelectMode();
+      return true;
+    }
+    if (KON.State.data.selection || KON.State.data.selectedUnitIds.length > 0) {
       KON.Engine.clearSelection();
       return true;
     }

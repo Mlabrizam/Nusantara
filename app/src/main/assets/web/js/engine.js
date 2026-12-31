@@ -18,8 +18,22 @@ KON.Engine = (function () {
   let ghostMat = null;
   let ghostType = null;
 
+  // 3D Tactical Ground Cursor & Command Ping
+  let tacticalCursor = null;
+  let cursorPulse = 0;
+  let cmdPing = null;
+  let cmdPingTimer = 0;
+
+  // Marquee Box-Select state
+  let isBoxSelecting = false;
+  let boxStart = { x: 0, y: 0 };
+  let boxCurrent = { x: 0, y: 0 };
+  let boxEl = null;
+  let boxCountEl = null;
+
   const raycaster = new THREE.Raycaster();
   const pointerDownPos = { x: 0, y: 0, time: 0 };
+  const projVec = new THREE.Vector3();
   let lastTime = 0;
   let rafId = null;
   let uiUpdateTimer = 0;
@@ -74,7 +88,11 @@ KON.Engine = (function () {
     setupLights();
     buildTerrainAndInstancedProps();
     buildRainSystem();
+    buildTacticalCursor();
     FX.init(scene);
+
+    boxEl = document.getElementById('selection-box');
+    boxCountEl = document.getElementById('selection-box-count');
 
     // Build initial meshes from State
     S.data.buildings.forEach(b => spawnBuildingMesh(b));
@@ -366,6 +384,75 @@ KON.Engine = (function () {
     scene.add(rainPoints);
   }
 
+  function buildTacticalCursor() {
+    tacticalCursor = new THREE.Group();
+    tacticalCursor.position.set(0, 0.09, 0);
+
+    // Outer dashed-style segmented bronze ring (4 corner arcs)
+    const arcMat = new THREE.MeshBasicMaterial({
+      color: P.goldBright,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    for (let i = 0; i < 4; i++) {
+      const arcGeo = new THREE.RingGeometry(0.66, 0.78, 8, 1, i * (Math.PI / 2) + 0.18, Math.PI / 2 - 0.36);
+      arcGeo.rotateX(-Math.PI / 2);
+      const seg = new THREE.Mesh(arcGeo, arcMat);
+      tacticalCursor.add(seg);
+    }
+
+    // Center pinpoint dot
+    const dotGeo = new THREE.CircleGeometry(0.11, 12);
+    dotGeo.rotateX(-Math.PI / 2);
+    const dot = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({
+      color: 0xFFF2C6,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false
+    }));
+    dot.position.y = 0.01;
+    tacticalCursor.add(dot);
+
+    tacticalCursor.visible = false;
+    scene.add(tacticalCursor);
+
+    // Command waypoint ripple marker (Move / Attack)
+    const pingGeo = new THREE.RingGeometry(0.32, 0.48, 22);
+    pingGeo.rotateX(-Math.PI / 2);
+    cmdPing = new THREE.Mesh(
+      pingGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0x7FE07F,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    cmdPing.position.y = 0.11;
+    cmdPing.visible = false;
+    scene.add(cmdPing);
+  }
+
+  function showCursorAt(x, z) {
+    if (!tacticalCursor) return;
+    tacticalCursor.position.set(x, 0.09, z);
+    tacticalCursor.visible = true;
+    cursorPulse = 0.32;
+  }
+
+  function showCommandPing(x, z, isAttack) {
+    if (!cmdPing) return;
+    cmdPing.position.set(x, 0.11, z);
+    cmdPing.material.color.setHex(isAttack ? 0xEE5C46 : 0x7CE682);
+    cmdPing.scale.set(0.5, 0.5, 0.5);
+    cmdPing.material.opacity = 0.95;
+    cmdPing.visible = true;
+    cmdPingTimer = 0.55;
+  }
+
   function applyEnvironment() {
     const isNight = S.data.env.time === 'malam';
     const isRain = S.data.env.weather === 'hujan';
@@ -487,6 +574,11 @@ KON.Engine = (function () {
 
   function setBuildMode(type) {
     S.data.buildMode = type || null;
+    if (type && S.data.selectMode) {
+      S.data.selectMode = false;
+      controls.enabled = true;
+      hideMarqueeBox();
+    }
     if (ghostMesh) {
       scene.remove(ghostMesh);
       ghostMesh = null;
@@ -759,20 +851,180 @@ KON.Engine = (function () {
     }
   }
 
+  function toggleSelectMode() {
+    S.data.selectMode = !S.data.selectMode;
+    if (S.data.selectMode) {
+      if (S.data.buildMode) setBuildMode(null);
+      if (onToast) onToast('Mode Seleksi aktif — seret layar untuk memilih beberapa pasukan');
+    } else {
+      isBoxSelecting = false;
+      hideMarqueeBox();
+      if (onToast) onToast('Mode Kamera aktif');
+    }
+    controls.enabled = !S.data.selectMode;
+    haptic(12);
+    if (onUiSync) onUiSync();
+  }
+
+  function selectAllArmy() {
+    const combatUnits = S.data.units.filter(
+      u => u.owner === C.PLAYER_ID && u.hp > 0 && u.type !== 'pekerja'
+    );
+    const list = combatUnits.length > 0
+      ? combatUnits
+      : S.data.units.filter(u => u.owner === C.PLAYER_ID && u.hp > 0);
+    if (list.length === 0) {
+      if (onToast) onToast('Belum ada pasukan tersedia');
+      return;
+    }
+    S.data.selectedUnitIds = list.map(u => u.id);
+    S.data.selection = list.length === 1 ? { kind: 'unit', id: list[0].id } : null;
+    updateSelectionRings();
+    showCursorAt(list[0].x, list[0].z);
+    if (onToast) onToast(list.length + ' pasukan dipilih — ketuk tanah atau musuh untuk perintah!');
+    haptic(20);
+    if (onUiSync) onUiSync();
+  }
+
+  function hideMarqueeBox() {
+    if (boxEl) boxEl.classList.add('hidden');
+  }
+
+  function getUnitsInsideScreenBox(x1, y1, x2, y2) {
+    const minX = Math.min(x1, x2);
+    const maxX = Math.max(x1, x2);
+    const minY = Math.min(y1, y2);
+    const maxY = Math.max(y1, y2);
+    const rect = renderer.domElement.getBoundingClientRect();
+    const matched = [];
+    for (let i = 0; i < S.data.units.length; i++) {
+      const u = S.data.units[i];
+      if (u.owner !== C.PLAYER_ID || u.hp <= 0) continue;
+      projVec.set(u.x, 0.85, u.z).project(camera);
+      if (projVec.z < -1 || projVec.z > 1) continue;
+      const sx = rect.left + (projVec.x * 0.5 + 0.5) * rect.width;
+      const sy = rect.top + (-projVec.y * 0.5 + 0.5) * rect.height;
+      if (sx >= minX && sx <= maxX && sy >= minY && sy <= maxY) {
+        matched.push(u.id);
+      }
+    }
+    return matched;
+  }
+
+  function updateMarqueeVisual() {
+    if (!boxEl) return;
+    const minX = Math.min(boxStart.x, boxCurrent.x);
+    const minY = Math.min(boxStart.y, boxCurrent.y);
+    const width = Math.abs(boxCurrent.x - boxStart.x);
+    const height = Math.abs(boxCurrent.y - boxStart.y);
+    boxEl.style.left = minX + 'px';
+    boxEl.style.top = minY + 'px';
+    boxEl.style.width = width + 'px';
+    boxEl.style.height = height + 'px';
+    boxEl.classList.remove('hidden');
+
+    const ids = getUnitsInsideScreenBox(boxStart.x, boxStart.y, boxCurrent.x, boxCurrent.y);
+    if (boxCountEl) boxCountEl.textContent = ids.length;
+    S.data.selectedUnitIds = ids;
+    S.data.selection = ids.length === 1 ? { kind: 'unit', id: ids[0] } : null;
+    updateSelectionRings();
+  }
+
   function bindInput(dom) {
     dom.addEventListener('pointerdown', e => {
       pointerDownPos.x = e.clientX;
       pointerDownPos.y = e.clientY;
       pointerDownPos.time = performance.now();
+
+      // Start marquee box-select when Mode Seleksi is ON or holding Shift with mouse
+      if (!S.data.buildMode && (S.data.selectMode || (e.pointerType === 'mouse' && e.shiftKey))) {
+        isBoxSelecting = true;
+        boxStart.x = e.clientX;
+        boxStart.y = e.clientY;
+        boxCurrent.x = e.clientX;
+        boxCurrent.y = e.clientY;
+        controls.enabled = false;
+      }
     });
 
-    dom.addEventListener('pointerup', e => {
+    dom.addEventListener('pointermove', e => {
+      if (isBoxSelecting) {
+        boxCurrent.x = e.clientX;
+        boxCurrent.y = e.clientY;
+        if (Math.hypot(boxCurrent.x - boxStart.x, boxCurrent.y - boxStart.y) > 8) {
+          updateMarqueeVisual();
+        }
+        return;
+      }
+
+      // Desktop mouse hover updates 3D tactical cursor reticle smoothly
+      if (e.pointerType === 'mouse' && !S.data.buildMode && tacticalCursor) {
+        const rect = dom.getBoundingClientRect();
+        const ndc = new THREE.Vector2(
+          ((e.clientX - rect.left) / rect.width) * 2 - 1,
+          -((e.clientY - rect.top) / rect.height) * 2 + 1
+        );
+        raycaster.setFromCamera(ndc, camera);
+        const hit = raycaster.intersectObject(groundPlane);
+        if (hit.length > 0) {
+          tacticalCursor.position.set(hit[0].point.x, 0.09, hit[0].point.z);
+          tacticalCursor.visible = true;
+        }
+      }
+    });
+
+    const endHandler = e => {
+      if (isBoxSelecting) {
+        isBoxSelecting = false;
+        const dragDist = Math.hypot(e.clientX - boxStart.x, e.clientY - boxStart.y);
+        hideMarqueeBox();
+        if (!S.data.selectMode) controls.enabled = true;
+
+        if (dragDist >= 12) {
+          const ids = getUnitsInsideScreenBox(boxStart.x, boxStart.y, e.clientX, e.clientY);
+          S.data.selectedUnitIds = ids;
+          S.data.selection = ids.length === 1 ? { kind: 'unit', id: ids[0] } : null;
+          updateSelectionRings();
+          if (ids.length > 0) {
+            if (onToast) onToast(ids.length + ' pasukan dipilih!');
+            haptic(20);
+            // Automatically return to camera mode after box select on mobile so player can pan/command easily
+            if (S.data.selectMode) {
+              S.data.selectMode = false;
+              controls.enabled = true;
+            }
+          } else {
+            if (onToast) onToast('Tidak ada pasukan di dalam kotak');
+          }
+          if (onUiSync) onUiSync();
+          return;
+        }
+      }
+
       const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
       const elapsed = performance.now() - pointerDownPos.time;
       if (dist < 10 && elapsed < 360) {
         handleTap(e.clientX, e.clientY);
       }
+    };
+
+    dom.addEventListener('pointerup', endHandler);
+    dom.addEventListener('pointercancel', () => {
+      isBoxSelecting = false;
+      hideMarqueeBox();
+      if (!S.data.selectMode) controls.enabled = true;
     });
+  }
+
+  function getSelectedPlayerUnits() {
+    if (S.data.selectedUnitIds.length > 0) {
+      return S.data.units.filter(u => u.owner === C.PLAYER_ID && u.hp > 0 && S.data.selectedUnitIds.includes(u.id));
+    }
+    if (S.data.selection && S.data.selection.kind === 'unit') {
+      const u = S.data.units.find(x => x.id === S.data.selection.id && x.owner === C.PLAYER_ID && x.hp > 0);
+      return u ? [u] : [];
+    }
+    return [];
   }
 
   function handleTap(clientX, clientY) {
@@ -789,10 +1041,13 @@ KON.Engine = (function () {
       if (hit.length > 0) {
         const g = C.worldToGrid(hit[0].point.x, hit[0].point.z);
         updateGhostAt(g.gx, g.gz);
+        showCursorAt(hit[0].point.x, hit[0].point.z);
         haptic(10);
       }
       return;
     }
+
+    const selectedUnits = getSelectedPlayerUnits();
 
     // 2. Check tapping units or buildings
     const targets = [];
@@ -806,26 +1061,50 @@ KON.Engine = (function () {
       if (obj && obj.userData.entityId) {
         const kind = obj.userData.entityKind;
         const id = obj.userData.entityId;
-        const prevSel = S.data.selection;
+        const tappedEntity = kind === 'unit'
+          ? S.data.units.find(u => u.id === id)
+          : S.data.buildings.find(b => b.id === id);
 
-        // If player unit selected and tapping enemy -> Attack command!
-        if (prevSel && prevSel.kind === 'unit') {
-          const selUnit = S.data.units.find(u => u.id === prevSel.id);
-          const tappedEntity = kind === 'unit'
-            ? S.data.units.find(u => u.id === id)
-            : S.data.buildings.find(b => b.id === id);
-
-          if (selUnit && selUnit.owner === C.PLAYER_ID && tappedEntity && tappedEntity.owner === C.ENEMY_ID) {
-            selUnit.task = 'attack';
-            selUnit.targetId = id;
-            FX.spawnCombatEffect('hit_flash', { x: tappedEntity.x, y: 0.2, z: tappedEntity.z });
-            if (onToast) onToast(C.UNITS[selUnit.type].name + ' menyerang target!');
-            haptic(18);
-            return;
-          }
+        if (tappedEntity) {
+          showCursorAt(tappedEntity.x, tappedEntity.z);
         }
 
-        S.data.selection = { kind, id };
+        // If player unit(s) selected and tapping enemy -> Focus-Attack command!
+        if (selectedUnits.length > 0 && tappedEntity && tappedEntity.owner === C.ENEMY_ID) {
+          selectedUnits.forEach(u => {
+            u.task = 'attack';
+            u.targetId = id;
+          });
+          showCommandPing(tappedEntity.x, tappedEntity.z, true);
+          FX.spawnCombatEffect('hit_flash', { x: tappedEntity.x, y: 0.2, z: tappedEntity.z });
+          KON.Network.emit('unit_command', {
+            unitIds: selectedUnits.map(u => u.id),
+            cmd: 'attack',
+            targetId: id
+          });
+          if (onToast) onToast(selectedUnits.length + ' pasukan menyerang target!');
+          haptic(20);
+          return;
+        }
+
+        // Select tapped unit or building
+        if (kind === 'unit' && tappedEntity && tappedEntity.owner === C.PLAYER_ID) {
+          // When tapping player unit while in selectMode, toggle add/remove in group!
+          if (S.data.selectMode) {
+            const idx = S.data.selectedUnitIds.indexOf(id);
+            if (idx >= 0) S.data.selectedUnitIds.splice(idx, 1);
+            else S.data.selectedUnitIds.push(id);
+            S.data.selection = S.data.selectedUnitIds.length === 1
+              ? { kind: 'unit', id: S.data.selectedUnitIds[0] }
+              : null;
+          } else {
+            S.data.selectedUnitIds = [id];
+            S.data.selection = { kind, id };
+          }
+        } else {
+          S.data.selectedUnitIds = [];
+          S.data.selection = { kind, id };
+        }
         updateSelectionRings();
         haptic(10);
         if (onUiSync) onUiSync();
@@ -839,32 +1118,53 @@ KON.Engine = (function () {
       const pt = gHit[0].point;
       const g = C.worldToGrid(pt.x, pt.z);
       const tile = S.getTile(g.gx, g.gz);
+      showCursorAt(pt.x, pt.z);
 
-      if (S.data.selection && S.data.selection.kind === 'unit') {
-        const unit = S.data.units.find(u => u.id === S.data.selection.id);
-        if (unit && unit.owner === C.PLAYER_ID) {
-          if (unit.type === 'pekerja' && tile && (tile.terrain === 'forest' || tile.terrain === 'paddy' || tile.terrain === 'gold')) {
-            unit.resourceTile = {
-              gx: g.gx,
-              gz: g.gz,
-              kind: tile.terrain === 'forest' ? 'wood' : tile.terrain === 'paddy' ? 'food' : 'gold'
-            };
-            unit.task = 'gather';
+      if (selectedUnits.length > 0) {
+        // Check resource gathering for single/multi workers
+        if (tile && (tile.terrain === 'forest' || tile.terrain === 'paddy' || tile.terrain === 'gold')) {
+          const workers = selectedUnits.filter(u => u.type === 'pekerja');
+          if (workers.length > 0) {
+            const resKind = tile.terrain === 'forest' ? 'wood' : tile.terrain === 'paddy' ? 'food' : 'gold';
+            workers.forEach(w => {
+              w.resourceTile = { gx: g.gx, gz: g.gz, kind: resKind };
+              w.task = 'gather';
+            });
+            showCommandPing(pt.x, pt.z, false);
             FX.spawnCombatEffect('dust', { x: pt.x, y: 0.2, z: pt.z });
-            if (onToast) onToast('Pekerja menuju sumber ' + (unit.resourceTile.kind === 'wood' ? 'Kayu' : unit.resourceTile.kind === 'food' ? 'Pangan' : 'Emas'));
-            return;
-          } else if (tile && tile.terrain !== 'water') {
-            unit.task = 'move';
-            unit.targetPos = { x: pt.x, z: pt.z };
-            unit.targetId = null;
-            FX.spawnCombatEffect('dust', { x: pt.x, y: 0.15, z: pt.z });
-            haptic(8);
+            if (onToast) onToast(workers.length + ' pekerja menuju sumber ' + (resKind === 'wood' ? 'Kayu' : resKind === 'food' ? 'Pangan' : 'Emas'));
+            haptic(12);
             return;
           }
+        }
+
+        // Formation Move for 1 or many selected units!
+        if (tile && tile.terrain !== 'water') {
+          const cols = Math.ceil(Math.sqrt(selectedUnits.length));
+          const spacing = 1.4;
+          selectedUnits.forEach((u, idx) => {
+            const col = idx % cols;
+            const row = Math.floor(idx / cols);
+            const ox = (col - (cols - 1) * 0.5) * spacing;
+            const oz = (row - Math.floor((selectedUnits.length - 1) / cols) * 0.5) * spacing;
+            u.task = 'move';
+            u.targetPos = { x: pt.x + ox, z: pt.z + oz };
+            u.targetId = null;
+          });
+          showCommandPing(pt.x, pt.z, false);
+          FX.spawnCombatEffect('dust', { x: pt.x, y: 0.15, z: pt.z });
+          KON.Network.emit('unit_command', {
+            unitIds: selectedUnits.map(u => u.id),
+            cmd: 'move',
+            targetPos: { x: +pt.x.toFixed(2), z: +pt.z.toFixed(2) }
+          });
+          haptic(10);
+          return;
         }
       }
 
       // Clear selection
+      S.data.selectedUnitIds = [];
       S.data.selection = null;
       updateSelectionRings();
       if (onUiSync) onUiSync();
@@ -873,8 +1173,12 @@ KON.Engine = (function () {
 
   function updateSelectionRings() {
     const sel = S.data.selection;
+    const multiIds = S.data.selectedUnitIds;
     unitMeshes.forEach((m, id) => {
-      if (m.userData.selRing) m.userData.selRing.visible = !!(sel && sel.kind === 'unit' && sel.id === id);
+      if (m.userData.selRing) {
+        const isSelected = multiIds.includes(id) || !!(sel && sel.kind === 'unit' && sel.id === id);
+        m.userData.selRing.visible = isSelected;
+      }
     });
     buildingMeshes.forEach((m, id) => {
       if (m.userData.selRing) m.userData.selRing.visible = !!(sel && sel.kind === 'building' && sel.id === id);
@@ -1100,10 +1404,16 @@ KON.Engine = (function () {
 
     if (deadUnits.length > 0 || deadBuildings.length > 0) {
       S.removeDeadEntities();
+      S.data.selectedUnitIds = S.data.selectedUnitIds.filter(id =>
+        S.data.units.some(u => u.id === id)
+      );
       if (S.data.selection) {
         const exists = S.data.units.some(u => u.id === S.data.selection.id) ||
                        S.data.buildings.some(b => b.id === S.data.selection.id);
         if (!exists) S.data.selection = null;
+      }
+      if (S.data.selectedUnitIds.length === 1 && !S.data.selection) {
+        S.data.selection = { kind: 'unit', id: S.data.selectedUnitIds[0] };
       }
     }
   }
@@ -1209,6 +1519,29 @@ KON.Engine = (function () {
         });
       }
     }
+
+    // Animate 3D tactical cursor reticle & command waypoint ping
+    if (tacticalCursor && tacticalCursor.visible) {
+      tacticalCursor.rotation.y += dt * 1.1;
+      if (cursorPulse > 0) {
+        cursorPulse = Math.max(0, cursorPulse - dt);
+        const s = 1 + Math.sin(cursorPulse * Math.PI * 3.1) * 0.25;
+        tacticalCursor.scale.set(s, 1, s);
+      } else {
+        tacticalCursor.scale.set(1, 1, 1);
+      }
+    }
+    if (cmdPing && cmdPing.visible) {
+      cmdPingTimer -= dt;
+      if (cmdPingTimer <= 0) {
+        cmdPing.visible = false;
+      } else {
+        const p = 1 - cmdPingTimer / 0.55;
+        const sc = 0.5 + p * 2.2;
+        cmdPing.scale.set(sc, sc, sc);
+        cmdPing.material.opacity = (1 - p) * 0.9;
+      }
+    }
   }
 
   function updateHpBar(bar, hp, maxHp, isEnemy) {
@@ -1272,6 +1605,7 @@ KON.Engine = (function () {
   }
 
   function clearSelection() {
+    S.data.selectedUnitIds = [];
     S.data.selection = null;
     updateSelectionRings();
     if (onUiSync) onUiSync();
@@ -1282,6 +1616,8 @@ KON.Engine = (function () {
     setBuildMode,
     confirmBuild,
     clearSelection,
+    toggleSelectMode,
+    selectAllArmy,
     trainUnit,
     upgradeTech,
     toggleTime,

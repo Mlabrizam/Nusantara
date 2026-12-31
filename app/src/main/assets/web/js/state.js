@@ -26,7 +26,9 @@ KON.State = (function () {
     },
     buildings: [],
     units: [],
-    selection: null, // { kind: 'unit'|'building'|'resource', id }
+    selection: null, // { kind: 'unit'|'building', id } for single inspection
+    selectedUnitIds: [], // multi-unit selection IDs (player units)
+    selectMode: false, // toggle marquee drag-box selection mode on mobile
     buildMode: null, // buildingType string | null
     ghostTile: { gx: 14, gz: 18, valid: true },
     waveCount: 0,

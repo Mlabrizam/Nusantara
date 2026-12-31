@@ -138,10 +138,33 @@ KON.UI = (function () {
       buildBar.classList.add('hidden');
     }
 
-    // Selection chip
+    // Tactical select-mode button state
+    const selModeBtn = document.getElementById('btn-select-mode');
+    if (selModeBtn) selModeBtn.classList.toggle('active-select', !!S.data.selectMode);
+
+    // Selection chip (supports Multi-Unit Group OR Single Unit/Building)
     const selChip = document.getElementById('selection-chip');
-    const sel = S.data.selection;
-    if (sel && !S.data.buildMode) {
+    const multiUnits = S.data.selectedUnitIds.length > 1
+      ? S.data.units.filter(u => S.data.selectedUnitIds.includes(u.id) && u.hp > 0)
+      : [];
+
+    if (multiUnits.length > 1 && !S.data.buildMode) {
+      selChip.classList.remove('hidden');
+      const totalHp = multiUnits.reduce((sum, u) => sum + Math.max(0, u.hp), 0);
+      const totalMax = multiUnits.reduce((sum, u) => sum + u.maxHp, 0);
+      const counts = {};
+      multiUnits.forEach(u => {
+        const lbl = C.UNITS[u.type].short;
+        counts[lbl] = (counts[lbl] || 0) + 1;
+      });
+      const breakdown = Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(' · ');
+      document.getElementById('sel-title').textContent = `${multiUnits.length} Pasukan Dipilih`;
+      document.getElementById('sel-sub').textContent = `HP ${Math.round(totalHp)}/${totalMax}`;
+      document.getElementById('sel-hp-fill').style.width =
+        Math.max(0, Math.min(100, (totalHp / Math.max(1, totalMax)) * 100)) + '%';
+      document.getElementById('sel-extra').textContent = breakdown;
+    } else if (S.data.selection && !S.data.buildMode) {
+      const sel = S.data.selection;
       const ent = sel.kind === 'unit'
         ? S.data.units.find(u => u.id === sel.id)
         : S.data.buildings.find(b => b.id === sel.id);
@@ -189,13 +212,17 @@ KON.UI = (function () {
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         activeTab = btn.dataset.tab;
-        renderDockActions();
+        renderDockActions(true);
       });
     });
 
     document.getElementById('btn-time').addEventListener('click', () => KON.Engine.toggleTime());
     document.getElementById('btn-weather').addEventListener('click', () => KON.Engine.toggleWeather());
     document.getElementById('btn-raid').addEventListener('click', () => KON.Engine.triggerRaidWave());
+
+    document.getElementById('btn-select-mode').addEventListener('click', () => KON.Engine.toggleSelectMode());
+    document.getElementById('btn-select-all').addEventListener('click', () => KON.Engine.selectAllArmy());
+    document.getElementById('btn-sel-clear').addEventListener('click', () => KON.Engine.clearSelection());
 
     document.getElementById('btn-build-confirm').addEventListener('click', () => KON.Engine.confirmBuild());
     document.getElementById('btn-build-cancel').addEventListener('click', () => KON.Engine.setBuildMode(null));
