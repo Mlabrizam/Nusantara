@@ -1,0 +1,6 @@
+{
+  "name": "Kingdom of Nusantara",
+  "description": "Prototipe RTS 3D low-poly bergaya sejarah Nusantara (Tarumanegara hingga Majapahit) dengan sistem waktu/cuaca, upgrade 3 tier, efek tempur ter-pool, dan arsitektur siap LAN WebSocket.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

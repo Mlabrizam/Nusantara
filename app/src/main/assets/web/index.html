@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1A1410" />
+  <title>Kingdom of Nusantara — 3D RTS</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="canvas-container" aria-label="Medan Tempur 3D Kingdom of Nusantara"></div>
+
+  <!-- Vignette & Rain Atmosphere Overlay -->
+  <div id="atmosphere-overlay" class="atmosphere-overlay"></div>
+
+  <!-- Top Minimal Resource Bar -->
+  <header id="top-hud" class="top-hud">
+    <div class="res-strip" role="status" aria-live="polite">
+      <div class="res-chip" title="Kayu">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M5 18L19 6M7 6l3 3M14 15l3 3M4 14l4 4M16 4l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="4" y="13" width="16" height="5" rx="2" fill="currentColor" opacity="0.28"/></svg>
+        <span id="res-wood">250</span>
+      </div>
+      <div class="res-chip" title="Pangan">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M12 20V5M12 9c-3 0-5-2-5-4 2 0 4 1 5 4zm0 4c3 0 5-2 5-4-2 0-4 1-5 4zm0 4c-3 0-5-2-5-4 2 0 4 1 5 4z" fill="currentColor"/></svg>
+        <span id="res-food">220</span>
+      </div>
+      <div class="res-chip gold" title="Emas">
+        <svg class="ic" viewBox="0 0 24 24"><polygon points="12,3 21,9 18,19 6,19 3,9" fill="currentColor" opacity="0.9"/><polygon points="12,3 17,9 12,19 7,9" fill="#FFF3C4" opacity="0.45"/></svg>
+        <span id="res-gold">180</span>
+      </div>
+      <div class="res-chip pop" title="Populasi">
+        <svg class="ic" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3" fill="currentColor"/><path d="M3 19c0-3 2.5-5 6-5s6 2 6 5" fill="currentColor"/><circle cx="16.5" cy="9.5" r="2.2" fill="currentColor" opacity="0.7"/><path d="M15 19c0-2 1.2-3.5 3.5-3.8 1.5-.2 2.5 1.2 2.5 3.8" fill="currentColor" opacity="0.7"/></svg>
+        <span id="res-pop">6/15</span>
+      </div>
+    </div>
+
+    <!-- Corner Environment & LAN Toggles -->
+    <div class="env-toggles">
+      <button id="btn-time" class="icon-toggle" aria-label="Ganti Siang atau Malam" title="Siang / Malam">
+        <svg id="ic-time-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <svg id="ic-time-moon" class="hidden" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" fill="currentColor"/></svg>
+      </button>
+      <button id="btn-weather" class="icon-toggle" aria-label="Ganti Terik atau Hujan" title="Terik / Hujan">
+        <svg id="ic-weather-clear" viewBox="0 0 24 24"><path d="M7 17h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7.2 8.2 3.8 3.8 0 0 0 7 17z" fill="currentColor" opacity="0.88"/></svg>
+        <svg id="ic-weather-rain" class="hidden" viewBox="0 0 24 24"><path d="M7 14h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7.2 5.2 3.8 3.8 0 0 0 7 14z" fill="currentColor"/><path d="M8 17l-1.2 3.2M12.5 17l-1.2 3.2M17 17l-1.2 3.2" stroke="#9BD0FF" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <button id="btn-raid" class="icon-toggle accent" aria-label="Picu Serangan Uji" title="Picu Serbuan Musuh">
+        <svg viewBox="0 0 24 24"><path d="M14.5 4l5.5 5.5-10 10-4-4 10-10zM5 19l2-2M4 15l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+      </button>
+      <button id="btn-lan" class="icon-toggle" aria-label="Status LAN WebSocket" title="Arsitektur LAN">
+        <span class="lan-dot" id="lan-dot"></span>
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.2" fill="currentColor"/><circle cx="6" cy="18" r="2.2" fill="currentColor"/><circle cx="18" cy="18" r="2.2" fill="currentColor"/><path d="M12 7.2V12M12 12L6 15.8M12 12l6 3.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Subtle Floating Era / Toast Banner -->
+  <div id="toast-banner" class="toast-banner hidden"></div>
+
+  <!-- Build Ghost Confirmation Pill (shown only when placing a building) -->
+  <div id="build-bar" class="build-bar hidden">
+    <div class="build-bar-label">
+      <span id="build-bar-name">Tembok</span>
+      <small id="build-bar-hint">Ketuk tile lalu Konfirmasi</small>
+    </div>
+    <button id="btn-build-confirm" class="pill-btn confirm">Bangun</button>
+    <button id="btn-build-cancel" class="pill-btn cancel">Batal</button>
+  </div>
+
+  <!-- Compact Selection Chip -->
+  <div id="selection-chip" class="selection-chip hidden">
+    <div class="sel-meta">
+      <span id="sel-title" class="sel-title">Pendopo</span>
+      <span id="sel-sub" class="sel-sub">Lv.1 · HP 900/900</span>
+    </div>
+    <div class="sel-hp-track"><div id="sel-hp-fill" class="sel-hp-fill"></div></div>
+    <span id="sel-extra" class="sel-extra"></span>
+  </div>
+
+  <!-- Bottom Floating Action & Upgrade Dock -->
+  <nav id="bottom-hud" class="bottom-hud" aria-label="Aksi Kerajaan">
+    <div class="dock-tabs">
+      <button class="tab-btn active" data-tab="build">Bangun</button>
+      <button class="tab-btn" data-tab="train">Latih</button>
+      <button class="tab-btn" data-tab="tech">Upgrade</button>
+      <span class="tier-badge" id="tier-summary">Era Kayu</span>
+    </div>
+    <div id="dock-actions" class="dock-actions"></div>
+  </nav>
+
+  <!-- LAN WebSocket Event Drawer Modal -->
+  <div id="lan-modal" class="lan-modal hidden" role="dialog" aria-modal="true" aria-labelledby="lan-title">
+    <div class="lan-card">
+      <div class="lan-head">
+        <div>
+          <h2 id="lan-title">Jaringan LAN WebSocket</h2>
+          <p class="lan-sub">Siap dihubungkan ke server Node.js LAN</p>
+        </div>
+        <button id="btn-lan-close" class="icon-close" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="lan-connect-row">
+        <input id="lan-url-input" type="text" placeholder="ws://192.168.1.10:8080" autocomplete="off" />
+        <button id="btn-lan-connect" class="pill-btn confirm">Hubung</button>
+      </div>
+      <div class="lan-status-line">
+        Status: <strong id="lan-status-text">Offline (Loopback Lokal)</strong>
+      </div>
+      <div class="lan-log-title">Log Event JSON Langsung</div>
+      <pre id="lan-event-log" class="lan-event-log"></pre>
+    </div>
+  </div>
+
+  <!-- Splash Title Overlay (fades quickly once WebGL ready) -->
+  <div id="title-splash" class="title-splash">
+    <div class="splash-crest">
+      <div class="splash-sun"></div>
+      <h1>Kingdom of Nusantara</h1>
+      <p>Tarumanegara &middot; Sriwijaya &middot; Majapahit</p>
+      <span class="splash-loading">Memuat medan 3D...</span>
+    </div>
+  </div>
+
+  <!-- Local Offline Vendor Scripts (no CDN dependency, Capacitor-ready) -->
+  <script src="vendor/three.min.js"></script>
+  <script src="vendor/OrbitControls.js"></script>
+
+  <!-- Game Modules -->
+  <script src="js/config.js"></script>
+  <script src="js/network.js"></script>
+  <script src="js/state.js"></script>
+  <script src="js/fx.js"></script>
+  <script src="js/models.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,241 @@
+window.KON = window.KON || {};
+
+KON.UI = (function () {
+  const C = KON.CONFIG;
+  const S = KON.State;
+
+  let activeTab = 'build';
+  let toastTimer = null;
+
+  const ICONS = {
+    pendopo: '<svg class="act-icon" viewBox="0 0 24 24"><path d="M12 2L3 9h18L12 2zm0 4.5L7.5 10h9L12 6.5zM5 10v9h14v-9M9 19v-5h6v5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/></svg>',
+    bale: '<svg class="act-icon" viewBox="0 0 24 24"><path d="M4 11l8-6 8 6v9H4v-9z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/><path d="M9 20v-5h6v5" stroke="currentColor" stroke-width="1.8" fill="none"/></svg>',
+    barak: '<svg class="act-icon" viewBox="0 0 24 24"><path d="M3 12l9-6 9 6v8H3v-8z" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M9 11l6 6M15 11l-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    menara: '<svg class="act-icon" viewBox="0 0 24 24"><path d="M8 21l1-11h6l1 11H8zM7 10l5-6 5 6H7z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/><circle cx="12" cy="14" r="1.4" fill="currentColor"/></svg>',
+    tembok: '<svg class="act-icon" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="11" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M3 13.5h18M9 8v5.5M15 13.5V19M9 5v3M15 5v3" stroke="currentColor" stroke-width="1.8"/></svg>',
+    gerbang: '<svg class="act-icon" viewBox="0 0 24 24"><path d="M4 20V8l4-3v15H4zm12 0V5l4 3v12h-4zM8 10h8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/></svg>',
+    pekerja: '<svg class="act-icon" viewBox="0 0 24 24"><path d="M4 11l8-5 8 5H4z" fill="currentColor" opacity="0.85"/><circle cx="12" cy="14" r="2.8" fill="currentColor"/><path d="M7 21c0-2.5 2.2-4 5-4s5 1.5 5 4" stroke="currentColor" stroke-width="1.8" fill="none"/></svg>',
+    tombak: '<svg class="act-icon" viewBox="0 0 24 24"><path d="M6 19L17 5M14 5h4v4M6 13l5 5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>',
+    pemanah: '<svg class="act-icon" viewBox="0 0 24 24"><path d="M8 4c7 4 7 12 0 16M8 4v16M5 12h13M15 9l3 3-3 3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>',
+    kavaleri: '<svg class="act-icon" viewBox="0 0 24 24"><path d="M5 17l2-7 5-3 5 2 2 5-3 3M9 17v3M16 17v3M12 7l5-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>',
+    tech_tembok: '<svg class="act-icon" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M8 11h8M12 7v8" stroke="currentColor" stroke-width="1.8"/></svg>',
+    tech_senjata: '<svg class="act-icon" viewBox="0 0 24 24"><path d="M5 19L19 5M14 5h5v5M5 14l5 5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" fill="none"/></svg>',
+    tech_istana: '<svg class="act-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'
+  };
+
+  function costLabel(cost) {
+    if (!cost) return 'Maks';
+    const parts = [];
+    if (cost.wood) parts.push('K' + cost.wood);
+    if (cost.food) parts.push('P' + cost.food);
+    if (cost.gold) parts.push('E' + cost.gold);
+    return parts.join(' ');
+  }
+
+  function showToast(text) {
+    const el = document.getElementById('toast-banner');
+    if (!el) return;
+    el.textContent = text;
+    el.classList.remove('hidden');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+  }
+
+  let lastDockSig = '';
+
+  function renderDockActions(force) {
+    const wrap = document.getElementById('dock-actions');
+    if (!wrap) return;
+    const pop = S.getPopulation();
+    const popFull = pop.used >= pop.cap ? 1 : 0;
+    let sig = activeTab + '|' + S.data.buildMode + '|' + popFull + '|' +
+      S.data.factionTech.tembok + S.data.factionTech.senjata + S.data.factionTech.istana + '|';
+    if (activeTab === 'build') {
+      Object.values(C.BUILDINGS).forEach(b => { sig += (S.canAfford(b.cost) ? '1' : '0'); });
+    } else if (activeTab === 'train') {
+      Object.values(C.UNITS).forEach(u => { sig += (S.canAfford(u.cost) ? '1' : '0'); });
+    } else {
+      Object.values(C.TECHS).forEach(t => {
+        const l = S.data.factionTech[t.id];
+        sig += l + (l < 3 && S.canAfford(t.tiers[l].cost) ? '1' : '0');
+      });
+    }
+    if (!force && sig === lastDockSig) return;
+    lastDockSig = sig;
+    wrap.innerHTML = '';
+
+    if (activeTab === 'build') {
+      Object.values(C.BUILDINGS).forEach(b => {
+        const affordable = S.canAfford(b.cost);
+        const btn = document.createElement('button');
+        btn.className = 'act-btn' +
+          (S.data.buildMode === b.id ? ' selected' : '') +
+          (!affordable ? ' disabled' : '');
+        btn.innerHTML = `${ICONS[b.icon] || ''}<span class="act-name">${b.short}</span><span class="act-cost">${costLabel(b.cost)}</span>`;
+        btn.onclick = () => {
+          KON.Engine.setBuildMode(S.data.buildMode === b.id ? null : b.id);
+        };
+        wrap.appendChild(btn);
+      });
+    } else if (activeTab === 'train') {
+      Object.values(C.UNITS).forEach(u => {
+        const affordable = S.canAfford(u.cost);
+        const btn = document.createElement('button');
+        btn.className = 'act-btn' + (!affordable || popFull ? ' disabled' : '');
+        btn.innerHTML = `${ICONS[u.icon] || ''}<span class="act-name">${u.short}</span><span class="act-cost">${costLabel(u.cost)}</span>`;
+        btn.onclick = () => KON.Engine.trainUnit(u.id);
+        wrap.appendChild(btn);
+      });
+    } else if (activeTab === 'tech') {
+      Object.values(C.TECHS).forEach(t => {
+        const curLvl = S.data.factionTech[t.id];
+        const nextTier = curLvl < 3 ? t.tiers[curLvl] : null;
+        const maxed = curLvl >= 3;
+        const affordable = nextTier ? S.canAfford(nextTier.cost) : false;
+        const btn = document.createElement('button');
+        btn.className = 'act-btn' + (maxed ? ' maxed' : !affordable ? ' disabled' : '');
+        const label = nextTier ? `${t.tiers[curLvl].label}` : `${t.tiers[2].label}`;
+        btn.innerHTML = `<span class="act-lvl">Lv.${curLvl}</span>${ICONS['tech_' + t.id] || ''}<span class="act-name">${label}</span><span class="act-cost">${maxed ? 'PENUH' : costLabel(nextTier.cost)}</span>`;
+        btn.onclick = () => KON.Engine.upgradeTech(t.id);
+        wrap.appendChild(btn);
+      });
+    }
+  }
+
+  function sync() {
+    document.getElementById('res-wood').textContent = Math.floor(S.data.resources.wood);
+    document.getElementById('res-food').textContent = Math.floor(S.data.resources.food);
+    document.getElementById('res-gold').textContent = Math.floor(S.data.resources.gold);
+    const pop = S.getPopulation();
+    document.getElementById('res-pop').textContent = pop.used + '/' + pop.cap;
+
+    // Era summary badge
+    const eraLbl = C.TECHS.istana.tiers[S.data.factionTech.istana - 1].label;
+    const wpnLbl = C.TECHS.senjata.tiers[S.data.factionTech.senjata - 1].label;
+    document.getElementById('tier-summary').textContent = `${eraLbl} · ${wpnLbl}`;
+
+    // Time & weather icon states
+    const isNight = S.data.env.time === 'malam';
+    document.getElementById('ic-time-sun').classList.toggle('hidden', isNight);
+    document.getElementById('ic-time-moon').classList.toggle('hidden', !isNight);
+    document.getElementById('btn-time').classList.toggle('active-night', isNight);
+
+    const isRain = S.data.env.weather === 'hujan';
+    document.getElementById('ic-weather-clear').classList.toggle('hidden', isRain);
+    document.getElementById('ic-weather-rain').classList.toggle('hidden', !isRain);
+    document.getElementById('btn-weather').classList.toggle('active-rain', isRain);
+
+    // Build confirm bar
+    const buildBar = document.getElementById('build-bar');
+    if (S.data.buildMode) {
+      const def = C.BUILDINGS[S.data.buildMode];
+      buildBar.classList.remove('hidden');
+      document.getElementById('build-bar-name').textContent = def.name;
+      document.getElementById('build-bar-hint').textContent = S.data.ghostTile.valid
+        ? `Tile (${S.data.ghostTile.gx},${S.data.ghostTile.gz}) · Siap bangun`
+        : 'Tile terhalang!';
+    } else {
+      buildBar.classList.add('hidden');
+    }
+
+    // Selection chip
+    const selChip = document.getElementById('selection-chip');
+    const sel = S.data.selection;
+    if (sel && !S.data.buildMode) {
+      const ent = sel.kind === 'unit'
+        ? S.data.units.find(u => u.id === sel.id)
+        : S.data.buildings.find(b => b.id === sel.id);
+      if (ent) {
+        const def = sel.kind === 'unit' ? C.UNITS[ent.type] : C.BUILDINGS[ent.type];
+        selChip.classList.remove('hidden');
+        document.getElementById('sel-title').textContent =
+          (ent.owner === C.ENEMY_ID ? '[Musuh] ' : '') + def.name;
+        document.getElementById('sel-sub').textContent =
+          sel.kind === 'building'
+            ? `Lv.${ent.level} · HP ${Math.max(0, Math.round(ent.hp))}/${ent.maxHp}`
+            : `HP ${Math.max(0, Math.round(ent.hp))}/${ent.maxHp}`;
+        document.getElementById('sel-hp-fill').style.width =
+          Math.max(0, Math.min(100, (ent.hp / ent.maxHp) * 100)) + '%';
+        document.getElementById('sel-extra').textContent =
+          sel.kind === 'unit'
+            ? (ent.type === 'pekerja'
+              ? (ent.task === 'gather' || ent.task === 'return' ? 'Mengumpulkan sumber daya' : 'Ketuk pohon/sawah/emas')
+              : `Serangan ${ent.attack} · Ketuk tanah/musuh`)
+            : (ent.type === 'menara' ? 'Menjaga & menembak panah' : 'Bangunan kerajaan');
+      } else {
+        selChip.classList.add('hidden');
+      }
+    } else {
+      selChip.classList.add('hidden');
+    }
+
+    renderDockActions();
+  }
+
+  function renderLanLog(log) {
+    const pre = document.getElementById('lan-event-log');
+    if (!pre) return;
+    if (!log || log.length === 0) {
+      pre.textContent = '// Belum ada event. Coba bangun, latih unit, atau upgrade.';
+      return;
+    }
+    pre.textContent = log.slice(0, 12).map(e => JSON.stringify(e)).join('\n');
+  }
+
+  function init() {
+    // Tabs
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeTab = btn.dataset.tab;
+        renderDockActions();
+      });
+    });
+
+    document.getElementById('btn-time').addEventListener('click', () => KON.Engine.toggleTime());
+    document.getElementById('btn-weather').addEventListener('click', () => KON.Engine.toggleWeather());
+    document.getElementById('btn-raid').addEventListener('click', () => KON.Engine.triggerRaidWave());
+
+    document.getElementById('btn-build-confirm').addEventListener('click', () => KON.Engine.confirmBuild());
+    document.getElementById('btn-build-cancel').addEventListener('click', () => KON.Engine.setBuildMode(null));
+
+    // LAN Modal
+    const lanModal = document.getElementById('lan-modal');
+    document.getElementById('btn-lan').addEventListener('click', () => {
+      lanModal.classList.remove('hidden');
+      renderLanLog(KON.Network.getLog());
+    });
+    document.getElementById('btn-lan-close').addEventListener('click', () => lanModal.classList.add('hidden'));
+    document.getElementById('btn-lan-connect').addEventListener('click', () => {
+      const url = document.getElementById('lan-url-input').value;
+      KON.Network.connect(url);
+    });
+
+    KON.Network.setCallbacks(
+      (connected, msg) => {
+        document.getElementById('lan-status-text').textContent = msg;
+        document.getElementById('lan-dot').classList.toggle('connected', connected);
+      },
+      renderLanLog
+    );
+
+    sync();
+  }
+
+  function closeModalIfOpen() {
+    const lanModal = document.getElementById('lan-modal');
+    if (lanModal && !lanModal.classList.contains('hidden')) {
+      lanModal.classList.add('hidden');
+      return true;
+    }
+    return false;
+  }
+
+  return {
+    init,
+    sync,
+    showToast,
+    closeModalIfOpen
+  };
+})();
