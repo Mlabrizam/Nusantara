@@ -383,6 +383,41 @@ body.mode-rain .atmosphere-overlay {
   transition: width 0.15s ease;
 }
 
+.sel-train-row {
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.sel-train-btn {
+  min-height: 30px;
+  padding: 3px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border-bronze);
+  background: linear-gradient(135deg, rgba(184, 82, 57, 0.85), rgba(125, 51, 34, 0.9));
+  color: #FFF4DF;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sel-train-btn small {
+  color: #F2D68B;
+  font-weight: 600;
+  margin-left: 3px;
+}
+
+.sel-train-btn:disabled,
+.sel-train-btn.disabled {
+  opacity: 0.45;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.sel-train-btn:active {
+  transform: scale(0.94);
+}
+
 .sel-foot {
   margin-top: 5px;
   display: flex;

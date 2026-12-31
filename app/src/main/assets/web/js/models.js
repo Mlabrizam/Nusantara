@@ -25,13 +25,19 @@ KON.Models = (function () {
     iron: new THREE.MeshStandardMaterial({ color: P.iron, roughness: 0.34, metalness: 0.84, flatShading: true }),
     pamor: new THREE.MeshStandardMaterial({ color: P.pamor, roughness: 0.2, metalness: 0.92, emissive: 0x2A3B48, emissiveIntensity: 0.45, flatShading: true }),
     skin: new THREE.MeshStandardMaterial({ color: P.skin, roughness: 0.76, flatShading: true }),
-    clothPlayer: new THREE.MeshStandardMaterial({ color: P.clothPlayer, roughness: 0.85, flatShading: true }),
-    clothWorker: new THREE.MeshStandardMaterial({ color: P.clothWorker, roughness: 0.88, flatShading: true }),
-    clothEnemy: new THREE.MeshStandardMaterial({ color: P.clothEnemy, roughness: 0.85, flatShading: true }),
-    bannerPlayer: new THREE.MeshStandardMaterial({ color: P.playerBanner, roughness: 0.75, side: THREE.DoubleSide }),
-    bannerEnemy: new THREE.MeshStandardMaterial({ color: P.enemyBanner, roughness: 0.75, side: THREE.DoubleSide }),
-    horse: new THREE.MeshStandardMaterial({ color: 0x5A3D2B, roughness: 0.78, flatShading: true }),
-    straw: new THREE.MeshStandardMaterial({ color: 0xB89756, roughness: 0.92, flatShading: true }),
+    clothPlayer: new THREE.MeshStandardMaterial({ color: P.clothPlayer, roughness: 0.72, flatShading: true }),
+    clothPlayerPants: new THREE.MeshStandardMaterial({ color: P.clothPlayerPants, roughness: 0.85, flatShading: true }),
+    clothWorker: new THREE.MeshStandardMaterial({ color: P.clothWorker, roughness: 0.74, flatShading: true }),
+    clothWorkerPants: new THREE.MeshStandardMaterial({ color: P.clothWorkerPants, roughness: 0.86, flatShading: true }),
+    clothEnemy: new THREE.MeshStandardMaterial({ color: P.clothEnemy, roughness: 0.72, flatShading: true }),
+    clothEnemyTrim: new THREE.MeshStandardMaterial({ color: P.clothEnemyTrim, roughness: 0.55, metalness: 0.25, flatShading: true }),
+    clothEnemyPants: new THREE.MeshStandardMaterial({ color: P.clothEnemyPants, roughness: 0.86, flatShading: true }),
+    bannerPlayer: new THREE.MeshStandardMaterial({ color: P.playerBanner, roughness: 0.72, side: THREE.DoubleSide }),
+    bannerEnemy: new THREE.MeshStandardMaterial({ color: P.enemyBanner, roughness: 0.72, side: THREE.DoubleSide }),
+    horse: new THREE.MeshStandardMaterial({ color: 0x6A462F, roughness: 0.76, flatShading: true }),
+    horseEnemy: new THREE.MeshStandardMaterial({ color: 0x383E4A, roughness: 0.76, flatShading: true }),
+    straw: new THREE.MeshStandardMaterial({ color: 0xC9A85E, roughness: 0.9, flatShading: true }),
+    sandal: new THREE.MeshStandardMaterial({ color: 0x2B1D14, roughness: 0.9, flatShading: true }),
     flame: new THREE.MeshBasicMaterial({ color: 0xFFB347 })
   };
 
@@ -325,75 +331,153 @@ KON.Models = (function () {
     return grp;
   }
 
+  function createHumanoidLeg(pantsMat, x, hipY) {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, hipY, 0);
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.36, 0.14), pantsMat);
+    leg.position.y = -0.18;
+    leg.castShadow = true;
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.21), mats.sandal);
+    foot.position.set(0, -0.4, 0.035);
+    pivot.add(leg, foot);
+    return pivot;
+  }
+
+  function createHorseLeg(legMat, x, hipY, z) {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, hipY, z);
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.42, 0.11), legMat);
+    upper.position.y = -0.21;
+    upper.castShadow = true;
+    const hoof = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.13), mats.sandal);
+    hoof.position.y = -0.46;
+    pivot.add(upper, hoof);
+    return pivot;
+  }
+
   function createUnitMesh(type, owner, weaponTier) {
     const grp = new THREE.Group();
     const isPlayer = owner === KON.CONFIG.PLAYER_ID;
     const bodyMat = isPlayer
       ? (type === 'pekerja' ? mats.clothWorker : mats.clothPlayer)
       : mats.clothEnemy;
+    const pantsMat = isPlayer
+      ? (type === 'pekerja' ? mats.clothWorkerPants : mats.clothPlayerPants)
+      : mats.clothEnemyPants;
+    const trimMat = isPlayer ? mats.gold : mats.clothEnemyTrim;
     const wpnMat = isPlayer ? getWeaponMaterial(weaponTier || 1) : mats.iron;
 
     // Articulated weapon pivot for 3-phase melee animation
     const weaponPivot = new THREE.Group();
-    weaponPivot.position.set(0.28, 0.95, 0.1);
+    let humanParts = null;
+    let horseParts = null;
+
+    // Inner body root so subtle walk bob doesn't float feet awkwardly
+    const bodyRoot = new THREE.Group();
+    grp.add(bodyRoot);
 
     if (type === 'kavaleri') {
-      // Stylized low-poly Nusantara warhorse
-      const horseBody = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.42, 0.96), mats.horse);
-      horseBody.position.y = 0.62;
+      const horseMat = isPlayer ? mats.horse : mats.horseEnemy;
+      const horseLegMat = isPlayer ? mats.teakDark : mats.andesiteDark;
+      const hipY = 0.50;
+
+      // 4 individually pivoted horse legs reaching y=0.0 grounded
+      const fl = createHorseLeg(horseLegMat, -0.17, hipY, 0.34);
+      const fr = createHorseLeg(horseLegMat, 0.17, hipY, 0.34);
+      const bl = createHorseLeg(horseLegMat, -0.17, hipY, -0.34);
+      const br = createHorseLeg(horseLegMat, 0.17, hipY, -0.34);
+      grp.add(fl, fr, bl, br);
+
+      const horseBodyGroup = new THREE.Group();
+      horseBodyGroup.position.y = 0.66;
+      const horseBody = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.42, 0.98), horseMat);
       horseBody.castShadow = true;
-      const horseNeck = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.44, 0.34), mats.horse);
-      horseNeck.position.set(0, 0.92, 0.42);
-      horseNeck.rotation.x = 0.35;
-      const horseHead = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.2, 0.38), mats.horse);
-      horseHead.position.set(0, 1.08, 0.64);
-      const legGeo = new THREE.BoxGeometry(0.11, 0.44, 0.11);
-      [[-0.16, 0.32], [0.16, 0.32], [-0.16, -0.32], [0.16, -0.32]].forEach(([lx, lz]) => {
-        const leg = new THREE.Mesh(legGeo, mats.teakDark);
-        leg.position.set(lx, 0.22, lz);
-        grp.add(leg);
-      });
-      grp.add(horseBody, horseNeck, horseHead);
+      // Distinct team saddle cloth / caparison on horse back
+      const saddleCloth = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.24, 0.54), bodyMat);
+      saddleCloth.position.y = 0.14;
+      const saddleTrim = new THREE.Mesh(new THREE.BoxGeometry(0.555, 0.05, 0.56), trimMat);
+      saddleTrim.position.y = 0.04;
+      const horseNeck = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.46, 0.34), horseMat);
+      horseNeck.position.set(0, 0.30, 0.44);
+      horseNeck.rotation.x = 0.38;
+      const horseHead = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.20, 0.38), horseMat);
+      horseHead.position.set(0, 0.46, 0.66);
+      const horseTail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.38, 0.09), mats.teakDark);
+      horseTail.position.set(0, 0.0, -0.54);
+      horseTail.rotation.x = 0.35;
+      horseBodyGroup.add(horseBody, saddleCloth, saddleTrim, horseNeck, horseHead, horseTail);
 
-      // Rider
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.56, 6), bodyMat);
-      torso.position.y = 1.1;
-      torso.castShadow = true;
+      // Rider mounted cleanly on saddle
+      const riderTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.54, 6), bodyMat);
+      riderTorso.position.y = 0.52;
+      riderTorso.castShadow = true;
+      const sash = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.08, 0.38), trimMat);
+      sash.position.y = 0.34;
       const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 7, 6), mats.skin);
-      head.position.y = 1.5;
-      const helm = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.22, 6), isPlayer ? mats.gold : mats.andesiteDark);
-      helm.position.y = 1.66;
-      grp.add(torso, head, helm);
+      head.position.y = 0.90;
+      const helm = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.22, 6), trimMat);
+      helm.position.y = 1.07;
+      horseBodyGroup.add(riderTorso, sash, head, helm);
 
-      weaponPivot.position.set(0.28, 1.25, 0.1);
-      const lance = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 1.8, 5), mats.teakDark);
+      weaponPivot.position.set(0.28, 0.62, 0.1);
+      const lance = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 1.85, 5), mats.teakDark);
       lance.rotation.x = Math.PI / 2;
       lance.position.z = 0.65;
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.32, 4), wpnMat);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.34, 4), wpnMat);
       tip.rotation.x = Math.PI / 2;
-      tip.position.z = 1.6;
+      tip.position.z = 1.62;
       tip.userData.isWeaponBlade = true;
-      weaponPivot.add(lance, tip);
-      grp.add(weaponPivot);
+      const pennant = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.32), isPlayer ? mats.bannerPlayer : mats.bannerEnemy);
+      pennant.rotation.y = Math.PI / 2;
+      pennant.position.set(0, -0.14, 1.25);
+      weaponPivot.add(lance, tip, pennant);
+      horseBodyGroup.add(weaponPivot);
 
-      grp.userData.hpBar = createHpBar(1.0, 2.05);
+      bodyRoot.add(horseBodyGroup);
+      horseParts = { fl, fr, bl, br, bodyGroup: horseBodyGroup, tail: horseTail };
+
+      grp.userData.hpBar = createHpBar(1.0, 2.18);
       grp.add(grp.userData.hpBar);
     } else {
-      // Humanoid body
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.68, 6), bodyMat);
-      torso.position.y = 0.58;
+      // Grounded humanoid with articulated hip-pivoted legs (no floating!)
+      const hipY = 0.44;
+      const legL = createHumanoidLeg(pantsMat, -0.11, hipY);
+      const legR = createHumanoidLeg(pantsMat, 0.11, hipY);
+      grp.add(legL, legR);
+
+      // Torso sitting solidly on hips (y=0.44 -> 1.04)
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.245, 0.60, 6), bodyMat);
+      torso.position.y = 0.74;
       torso.castShadow = true;
+      // Team sash/belt around waist for instant color pop
+      const belt = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.09, 0.38), trimMat);
+      belt.position.y = 0.50;
       const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 7, 6), mats.skin);
-      head.position.y = 1.08;
-      grp.add(torso, head);
+      head.position.y = 1.20;
+      bodyRoot.add(torso, belt, head);
+
+      // Left articulated arm pivot (shield or swinging offhand)
+      const armL = new THREE.Group();
+      armL.position.set(-0.25, 0.96, 0);
+      const armLMesh = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.38, 0.11), bodyMat);
+      armLMesh.position.y = -0.18;
+      armL.add(armLMesh);
+      bodyRoot.add(armL);
+
+      // Right arm/weapon pivot
+      weaponPivot.position.set(0.28, 0.96, 0.08);
+      bodyRoot.add(weaponPivot);
 
       if (type === 'pekerja') {
-        // Traditional bamboo caping hat
-        const hat = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.2, 8), mats.straw);
-        hat.position.y = 1.24;
-        grp.add(hat);
+        // Traditional bamboo caping hat with team ribbon band
+        const hat = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.20, 8), mats.straw);
+        hat.position.y = 1.36;
+        const ribbon = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.025, 4, 8), isPlayer ? mats.clothPlayer : mats.clothEnemy);
+        ribbon.rotation.x = Math.PI / 2;
+        ribbon.position.y = 1.29;
+        bodyRoot.add(hat, ribbon);
 
-        const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.68, 5), mats.teakDark);
+        const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.70, 5), mats.teakDark);
         handle.rotation.x = Math.PI / 2.4;
         handle.position.z = 0.25;
         const blade = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.06), wpnMat);
@@ -403,33 +487,41 @@ KON.Models = (function () {
 
         // Resource bundle (visible when returning)
         const bundle = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.28), mats.gold);
-        bundle.position.set(0, 0.85, -0.26);
+        bundle.position.set(0, 0.88, -0.27);
         bundle.visible = false;
         bundle.name = 'carryBundle';
-        grp.add(bundle);
+        bodyRoot.add(bundle);
       } else if (type === 'tombak') {
-        const band = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.032, 4, 8), isPlayer ? mats.gold : mats.andesiteDark);
+        // Distinct team headband & crest
+        const band = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.036, 4, 8), trimMat);
         band.rotation.x = Math.PI / 2;
-        band.position.y = 1.15;
-        grp.add(band);
+        band.position.y = 1.27;
+        const crest = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.18, 4), bodyMat);
+        crest.position.set(0, 1.39, -0.05);
+        bodyRoot.add(band, crest);
 
-        // Shield
-        const shield = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.56, 0.36), isPlayer ? mats.terracotta : mats.andesiteDark);
-        shield.position.set(-0.28, 0.72, 0.15);
-        grp.add(shield);
+        // Shield attached to left arm so it moves naturally while walking!
+        const shield = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.54, 0.36), isPlayer ? mats.clothPlayer : mats.clothEnemy);
+        shield.position.set(-0.08, -0.18, 0.14);
+        const shieldRim = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.14, 0.14), trimMat);
+        shieldRim.position.set(-0.08, -0.18, 0.14);
+        armL.add(shield, shieldRim);
 
-        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 1.45, 5), mats.teakDark);
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 1.48, 5), mats.teakDark);
         shaft.rotation.x = Math.PI / 2;
-        shaft.position.z = 0.4;
-        const blade = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.34, 4), wpnMat);
+        shaft.position.z = 0.40;
+        const blade = new THREE.Mesh(new THREE.ConeGeometry(0.062, 0.36, 4), wpnMat);
         blade.rotation.x = Math.PI / 2;
-        blade.position.z = 1.22;
+        blade.position.z = 1.24;
         blade.userData.isWeaponBlade = true;
         weaponPivot.add(shaft, blade);
       } else if (type === 'pemanah') {
-        const hood = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.24, 6), isPlayer ? mats.terracottaBright : mats.clothEnemy);
-        hood.position.y = 1.25;
-        grp.add(hood);
+        const hood = new THREE.Mesh(new THREE.ConeGeometry(0.185, 0.25, 6), isPlayer ? mats.clothPlayer : mats.clothEnemy);
+        hood.position.y = 1.37;
+        const quiver = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.055, 0.42, 5), mats.teakDark);
+        quiver.position.set(0.10, 0.85, -0.22);
+        quiver.rotation.z = 0.28;
+        bodyRoot.add(hood, quiver);
 
         // Curved bow
         const bow = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.028, 5, 10, Math.PI), mats.teakLight);
@@ -442,30 +534,48 @@ KON.Models = (function () {
         arrowTip.userData.isWeaponBlade = true;
         weaponPivot.add(bow, arrowTip);
       }
-      grp.add(weaponPivot);
 
-      grp.userData.hpBar = createHpBar(0.75, 1.62);
+      humanParts = { legL, legR, armL, bodyRoot };
+      grp.userData.hpBar = createHpBar(0.75, 1.78);
       grp.add(grp.userData.hpBar);
     }
 
-    // Selection ring
-    const selGeo = new THREE.RingGeometry(0.46, 0.58, 18);
+    // Subtle permanent faction base ring so player (gold-crimson) vs enemy (indigo-blue) never gets confused
+    const teamRingGeo = new THREE.RingGeometry(0.34, 0.42, 18);
+    teamRingGeo.rotateX(-Math.PI / 2);
+    const teamRing = new THREE.Mesh(
+      teamRingGeo,
+      new THREE.MeshBasicMaterial({
+        color: isPlayer ? (type === 'pekerja' ? 0xE6C15A : 0xE0523E) : 0x4E82E8,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false
+      })
+    );
+    teamRing.position.y = 0.04;
+    grp.add(teamRing);
+
+    // Selection ring (bright ring shown when selected)
+    const selGeo = new THREE.RingGeometry(0.47, 0.60, 20);
     selGeo.rotateX(-Math.PI / 2);
     const selRing = new THREE.Mesh(
       selGeo,
       new THREE.MeshBasicMaterial({
-        color: isPlayer ? P.goldBright : 0xD95745,
+        color: isPlayer ? P.goldBright : 0x73A4FF,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.9
+        opacity: 0.94
       })
     );
-    selRing.position.y = 0.08;
+    selRing.position.y = 0.07;
     selRing.visible = false;
     grp.add(selRing);
 
     grp.userData.selRing = selRing;
     grp.userData.weaponPivot = weaponPivot;
+    grp.userData.humanParts = humanParts;
+    grp.userData.horseParts = horseParts;
     grp.userData.unitType = type;
     grp.userData.owner = owner;
     return grp;

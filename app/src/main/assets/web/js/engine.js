@@ -660,7 +660,7 @@ KON.Engine = (function () {
     return true;
   }
 
-  function trainUnit(unitType) {
+  function trainUnit(unitType, preferredBuildingId) {
     const def = C.UNITS[unitType];
     if (!def) return;
     const pop = S.getPopulation();
@@ -673,6 +673,7 @@ KON.Engine = (function () {
       return;
     }
     const spawnBuilding =
+      (preferredBuildingId && S.data.buildings.find(b => b.id === preferredBuildingId && b.owner === C.PLAYER_ID)) ||
       S.data.buildings.find(b => b.owner === C.PLAYER_ID && b.type === def.spawnAt) ||
       S.data.buildings.find(b => b.owner === C.PLAYER_ID && b.type === 'pendopo');
 
@@ -1428,17 +1429,59 @@ KON.Engine = (function () {
     u.z += (dz / dist) * step;
     u.rotY = Math.atan2(dx, dz);
     u.walkPhase += dt * (u.type === 'kavaleri' ? 14 : 11);
+    u._movingFrame = performance.now();
   }
 
   function syncVisuals(dt, nowSec) {
-    // Sync unit meshes, walk bob, carry bundle, 3-phase weapon swing, and HP bars
+    const nowMs = performance.now();
+    // Sync unit meshes, grounded walking legs, horse 4-leg gallop, carry bundle, 3-phase weapon swing, and HP bars
     S.data.units.forEach(u => {
       const m = unitMeshes.get(u.id);
       if (!m) return;
-      const isMoving = u.task === 'move' || u.task === 'return' || (u.task === 'gather' && u.gatherTimer === 0);
-      const bob = isMoving ? Math.abs(Math.sin(u.walkPhase)) * 0.08 : 0;
-      m.position.set(u.x, bob, u.z);
+      const isMoving = u._movingFrame && (nowMs - u._movingFrame < 120);
+
+      // Keep root grounded strictly on y=0.0 so feet/hooves never fly!
+      m.position.set(u.x, 0, u.z);
       m.rotation.y = u.rotY;
+
+      const human = m.userData.humanParts;
+      const horse = m.userData.horseParts;
+
+      if (human) {
+        if (isMoving) {
+          const swing = Math.sin(u.walkPhase);
+          human.legL.rotation.x = swing * 0.68;
+          human.legR.rotation.x = -swing * 0.68;
+          human.armL.rotation.x = -swing * 0.46;
+          human.bodyRoot.position.y = Math.abs(swing) * 0.04;
+        } else {
+          human.legL.rotation.x *= 0.78;
+          human.legR.rotation.x *= 0.78;
+          human.armL.rotation.x *= 0.78;
+          human.bodyRoot.position.y *= 0.78;
+        }
+      } else if (horse) {
+        if (isMoving) {
+          const g1 = Math.sin(u.walkPhase);
+          const g2 = Math.sin(u.walkPhase + 0.55);
+          // Diagonal gallop / trot gait on all 4 pivoted horse legs
+          horse.fl.rotation.x = g1 * 0.64;
+          horse.br.rotation.x = g2 * 0.64;
+          horse.fr.rotation.x = -g1 * 0.64;
+          horse.bl.rotation.x = -g2 * 0.64;
+          horse.bodyGroup.position.y = 0.66 + Math.abs(g1) * 0.06;
+          horse.bodyGroup.rotation.x = Math.sin(u.walkPhase * 2) * 0.05;
+          horse.tail.rotation.x = 0.35 + Math.abs(g1) * 0.35;
+        } else {
+          horse.fl.rotation.x *= 0.78;
+          horse.fr.rotation.x *= 0.78;
+          horse.bl.rotation.x *= 0.78;
+          horse.br.rotation.x *= 0.78;
+          horse.bodyGroup.position.y = 0.66 + (horse.bodyGroup.position.y - 0.66) * 0.78;
+          horse.bodyGroup.rotation.x *= 0.78;
+          horse.tail.rotation.x = 0.35 + Math.sin(nowSec * 2.5) * 0.08;
+        }
+      }
 
       // Worker carry bundle
       const bundle = m.getObjectByName('carryBundle');

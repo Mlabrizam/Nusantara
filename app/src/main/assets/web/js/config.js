@@ -28,13 +28,17 @@ KON.CONFIG = {
     bronze: 0xB07D3A,
     iron: 0x7B848B,
     pamor: 0xCDD8E0,
-    enemyBanner: 0x6E2633,
-    playerBanner: 0xA83E2B,
+    enemyBanner: 0x1F3C7A,
+    playerBanner: 0xC83726,
     torch: 0xFF9F38,
-    skin: 0xC4936B,
-    clothPlayer: 0x8F3526,
-    clothWorker: 0x7E6343,
-    clothEnemy: 0x3B3038
+    skin: 0xC9956B,
+    clothPlayer: 0xC83726,     // Merah Bata Surya (Majapahit - Pasukan Pemain)
+    clothWorker: 0xD9A234,     // Kuning Kunyit / Emas (Pekerja Pemain)
+    clothWorkerPants: 0x5C3B24,
+    clothPlayerPants: 0x3D231A,
+    clothEnemy: 0x243F80,      // Biru Tua Indigo (Musuh)
+    clothEnemyTrim: 0x5E88D4,  // Biru Baja Terang (Aksen Musuh)
+    clothEnemyPants: 0x1A2540
   },
 
   BUILDINGS: {

@@ -142,14 +142,16 @@ KON.UI = (function () {
     const selModeBtn = document.getElementById('btn-select-mode');
     if (selModeBtn) selModeBtn.classList.toggle('active-select', !!S.data.selectMode);
 
-    // Selection chip (supports Multi-Unit Group OR Single Unit/Building)
+    // Selection chip (supports Multi-Unit Group OR Single Unit/Building + Contextual Train Buttons)
     const selChip = document.getElementById('selection-chip');
+    const trainRow = document.getElementById('sel-train-row');
     const multiUnits = S.data.selectedUnitIds.length > 1
       ? S.data.units.filter(u => S.data.selectedUnitIds.includes(u.id) && u.hp > 0)
       : [];
 
     if (multiUnits.length > 1 && !S.data.buildMode) {
       selChip.classList.remove('hidden');
+      if (trainRow) trainRow.classList.add('hidden');
       const totalHp = multiUnits.reduce((sum, u) => sum + Math.max(0, u.hp), 0);
       const totalMax = multiUnits.reduce((sum, u) => sum + u.maxHp, 0);
       const counts = {};
@@ -184,12 +186,47 @@ KON.UI = (function () {
             ? (ent.type === 'pekerja'
               ? (ent.task === 'gather' || ent.task === 'return' ? 'Mengumpulkan sumber daya' : 'Ketuk pohon/sawah/emas')
               : `Serangan ${ent.attack} · Ketuk tanah/musuh`)
-            : (ent.type === 'menara' ? 'Menjaga & menembak panah' : 'Bangunan kerajaan');
+            : (ent.owner === C.PLAYER_ID && ent.type === 'pendopo'
+              ? 'Kerajaan utama · tambah pekerja'
+              : ent.owner === C.PLAYER_ID && ent.type === 'barak'
+                ? 'Rumah pasukan · latih prajurit'
+                : (ent.type === 'menara' ? 'Menjaga & menembak panah' : 'Bangunan kerajaan'));
+
+        // Contextual train buttons when clicking Pendopo or Barak
+        if (trainRow && sel.kind === 'building' && ent.owner === C.PLAYER_ID && (ent.type === 'pendopo' || ent.type === 'barak')) {
+          const trainList = ent.type === 'pendopo' ? ['pekerja'] : ['tombak', 'pemanah', 'kavaleri'];
+          const pop = S.getPopulation();
+          const popFull = pop.used >= pop.cap;
+          const sig = ent.id + '|' + popFull + '|' + trainList.map(ut => S.canAfford(C.UNITS[ut].cost) ? '1' : '0').join('');
+          trainRow.classList.remove('hidden');
+          if (trainRow.dataset.sig !== sig) {
+            trainRow.dataset.sig = sig;
+            trainRow.innerHTML = '';
+            trainList.forEach(ut => {
+              const uDef = C.UNITS[ut];
+              const ok = !popFull && S.canAfford(uDef.cost);
+              const btn = document.createElement('button');
+              btn.className = 'sel-train-btn' + (ok ? '' : ' disabled');
+              btn.disabled = !ok;
+              btn.innerHTML = `+ ${uDef.short}<small>${costLabel(uDef.cost)}</small>`;
+              btn.onclick = ev => {
+                ev.stopPropagation();
+                KON.Engine.trainUnit(ut, ent.id);
+              };
+              trainRow.appendChild(btn);
+            });
+          }
+        } else if (trainRow) {
+          trainRow.classList.add('hidden');
+          trainRow.dataset.sig = '';
+        }
       } else {
         selChip.classList.add('hidden');
+        if (trainRow) trainRow.classList.add('hidden');
       }
     } else {
       selChip.classList.add('hidden');
+      if (trainRow) trainRow.classList.add('hidden');
     }
 
     renderDockActions();
