@@ -544,6 +544,7 @@ KON.Engine = (function () {
   function spawnBuildingMesh(b) {
     const mesh = M.createBuildingMesh(b.type, b.owner, b.level);
     mesh.position.set(b.x, 0, b.z);
+    mesh.rotation.y = (b.rot || 0) * (Math.PI / 2);
     mesh.userData.entityKind = 'building';
     mesh.userData.entityId = b.id;
     scene.add(mesh);
@@ -606,9 +607,21 @@ KON.Engine = (function () {
       preview.userData.torches = [];
       scene.add(preview);
       ghostMesh = preview;
+      ghostMesh.rotation.y = (S.data.buildRot || 0) * (Math.PI / 2);
       updateGhostAt(S.data.ghostTile.gx, S.data.ghostTile.gz);
     }
 
+    if (onUiSync) onUiSync();
+  }
+
+  function rotateBuild() {
+    S.data.buildRot = S.data.buildRot ? 0 : 1;
+    if (ghostMesh) {
+      ghostMesh.rotation.y = S.data.buildRot * (Math.PI / 2);
+    }
+    if (KON.Audio) KON.Audio.play('click');
+    haptic(10);
+    if (onToast) onToast(S.data.buildRot === 0 ? 'Arah: Timur–Barat' : 'Arah: Utara–Selatan');
     if (onUiSync) onUiSync();
   }
 
@@ -626,6 +639,9 @@ KON.Engine = (function () {
       0.04,
       wc.z + (fp - 1) * C.TILE_SIZE * 0.5
     );
+    ghostMesh.rotation.y = (ghostType === 'tembok' || ghostType === 'gerbang')
+      ? (S.data.buildRot || 0) * (Math.PI / 2)
+      : 0;
     ghostMat.color.setHex(valid ? 0x62C96B : 0xD95745);
   }
 
@@ -643,18 +659,21 @@ KON.Engine = (function () {
       return false;
     }
 
+    const rot = (type === 'tembok' || type === 'gerbang') ? (S.data.buildRot || 0) : 0;
     S.spend(def.cost);
     KON.Network.emit('build_place', {
       buildingType: type,
       gx,
       gz,
+      rot,
       tier: S.getBuildingTier(type)
     });
     haptic(25);
     if (type !== 'tembok') {
       setBuildMode(null);
     } else {
-      updateGhostAt(gx + 1, gz);
+      // Advance along chosen wall direction (E-W => gx+1, N-S => gz+1)
+      updateGhostAt(rot === 0 ? gx + 1 : gx, rot === 1 ? gz + 1 : gz);
     }
     if (onUiSync) onUiSync();
     return true;
@@ -732,22 +751,38 @@ KON.Engine = (function () {
 
   function triggerRaidWave() {
     S.data.waveCount++;
+    const playerEra = Math.max(
+      S.data.factionTech.istana,
+      S.data.factionTech.senjata,
+      S.data.factionTech.tembok
+    );
+    const waveLevel = S.data.waveCount;
+    // Escalating enemy count & strength as wave/era levels grow
+    const count = Math.min(10, 2 + Math.floor(waveLevel * 0.85) + (playerEra - 1) * 1);
+    const hpMult = 1 + (waveLevel - 1) * 0.1 + (playerEra - 1) * 0.18;
+    const atkMult = 1 + (waveLevel - 1) * 0.08 + (playerEra - 1) * 0.12;
+
     const spawnCoords = [
-      C.gridToWorld(23, 8),
-      C.gridToWorld(24, 9),
-      C.gridToWorld(22, 10),
-      C.gridToWorld(25, 8)
+      C.gridToWorld(23, 8), C.gridToWorld(24, 9), C.gridToWorld(22, 10),
+      C.gridToWorld(25, 8), C.gridToWorld(26, 10), C.gridToWorld(21, 9),
+      C.gridToWorld(24, 11), C.gridToWorld(26, 12), C.gridToWorld(20, 8), C.gridToWorld(25, 13)
     ];
-    const types = ['tombak', 'pemanah', 'tombak', 'kavaleri'];
-    const count = Math.min(4, 2 + Math.floor(S.data.waveCount / 2));
+    const poolTypes = waveLevel >= 3
+      ? ['tombak', 'pemanah', 'kavaleri', 'tombak', 'pemanah']
+      : ['tombak', 'tombak', 'pemanah'];
+
     for (let i = 0; i < count; i++) {
       const sp = spawnCoords[i % spawnCoords.length];
-      const u = S.addUnit(types[i % types.length], sp.x, sp.z, C.ENEMY_ID);
+      const u = S.addUnit(poolTypes[i % poolTypes.length], sp.x, sp.z, C.ENEMY_ID);
+      u.maxHp = Math.round(u.maxHp * hpMult);
+      u.hp = u.maxHp;
+      u.attack = Math.round(u.attack * atkMult);
       u.task = 'attack';
       spawnUnitMesh(u);
       FX.spawnCombatEffect('dust', { x: sp.x, y: 0.2, z: sp.z });
     }
-    if (onToast) onToast('Serbuan gelombang #' + S.data.waveCount + ' bergerak menuju kota!');
+    if (KON.Audio) KON.Audio.play('horn');
+    if (onToast) onToast(`Gelombang #${waveLevel} (Lv.${playerEra}): ${count} musuh menyerbu!`);
     haptic(35);
     if (onUiSync) onUiSync();
   }
@@ -755,9 +790,10 @@ KON.Engine = (function () {
   function bindNetworkEvents() {
     KON.Network.on('build_place', msg => {
       if (S.canPlaceBuilding(msg.buildingType, msg.gx, msg.gz)) {
-        const b = S.addBuilding(msg.buildingType, msg.gx, msg.gz, msg.playerId || C.PLAYER_ID);
+        const b = S.addBuilding(msg.buildingType, msg.gx, msg.gz, msg.playerId || C.PLAYER_ID, msg.rot || 0);
         spawnBuildingMesh(b);
         FX.spawnCombatEffect('build_dust', { x: b.x, y: 0.2, z: b.z });
+        if (KON.Audio) KON.Audio.play('build');
         if (onToast) onToast(C.BUILDINGS[b.type].name + ' didirikan!');
         if (onUiSync) onUiSync();
       }
@@ -776,6 +812,7 @@ KON.Engine = (function () {
       if (u.type === 'pekerja') {
         assignNearestResource(u);
       }
+      if (u.owner === C.PLAYER_ID && KON.Audio) KON.Audio.play('select');
       if (onToast) onToast(C.UNITS[u.type].name + ' siap bertugas!');
       if (onUiSync) onUiSync();
     });
@@ -817,6 +854,7 @@ KON.Engine = (function () {
           }
         });
       }
+      if (KON.Audio) KON.Audio.play('build');
       if (onToast) onToast('Upgrade selesai: ' + C.TECHS[msg.techId].name + ' Lv.' + msg.level + ' (' + msg.label + ')');
       if (onUiSync) onUiSync();
     });
@@ -987,6 +1025,7 @@ KON.Engine = (function () {
           S.data.selection = ids.length === 1 ? { kind: 'unit', id: ids[0] } : null;
           updateSelectionRings();
           if (ids.length > 0) {
+            if (KON.Audio) KON.Audio.play('select');
             if (onToast) onToast(ids.length + ' pasukan dipilih!');
             haptic(20);
             // Automatically return to camera mode after box select on mobile so player can pan/command easily
@@ -1043,6 +1082,7 @@ KON.Engine = (function () {
         const g = C.worldToGrid(hit[0].point.x, hit[0].point.z);
         updateGhostAt(g.gx, g.gz);
         showCursorAt(hit[0].point.x, hit[0].point.z);
+        if (KON.Audio) KON.Audio.play('click');
         haptic(10);
       }
       return;
@@ -1083,6 +1123,7 @@ KON.Engine = (function () {
             cmd: 'attack',
             targetId: id
           });
+          if (KON.Audio) KON.Audio.play('click');
           if (onToast) onToast(selectedUnits.length + ' pasukan menyerang target!');
           haptic(20);
           return;
@@ -1107,6 +1148,7 @@ KON.Engine = (function () {
           S.data.selection = { kind, id };
         }
         updateSelectionRings();
+        if (KON.Audio) KON.Audio.play('select');
         haptic(10);
         if (onUiSync) onUiSync();
         return;
@@ -1133,6 +1175,7 @@ KON.Engine = (function () {
             });
             showCommandPing(pt.x, pt.z, false);
             FX.spawnCombatEffect('dust', { x: pt.x, y: 0.2, z: pt.z });
+            if (KON.Audio) KON.Audio.play('click');
             if (onToast) onToast(workers.length + ' pekerja menuju sumber ' + (resKind === 'wood' ? 'Kayu' : resKind === 'food' ? 'Pangan' : 'Emas'));
             haptic(12);
             return;
@@ -1159,6 +1202,7 @@ KON.Engine = (function () {
             cmd: 'move',
             targetPos: { x: +pt.x.toFixed(2), z: +pt.z.toFixed(2) }
           });
+          if (KON.Audio) KON.Audio.play('click');
           haptic(10);
           return;
         }
@@ -1240,6 +1284,7 @@ KON.Engine = (function () {
             { x: b.x, y: 3.4, z: b.z },
             { x: enemy.x, y: 0.7, z: enemy.z }
           );
+          if (KON.Audio) KON.Audio.playSpatial('arrow', b.x, b.z, controls.target, 26);
         }
       }
     });
@@ -1276,8 +1321,14 @@ KON.Engine = (function () {
           if (dist > 1.7) {
             moveTowards(u, wp.x, wp.z, dt);
           } else {
+            const prevStep = Math.floor(u.gatherTimer / 0.55);
             u.gatherTimer += dt;
+            const curStep = Math.floor(u.gatherTimer / 0.55);
             u.rotY = Math.atan2(wp.x - u.x, wp.z - u.z);
+            if (curStep > prevStep && KON.Audio) {
+              // Audible tree chopping / gathering sound when camera zooms/pans near!
+              KON.Audio.playSpatial('chop', wp.x, wp.z, controls.target, 16);
+            }
             if (u.gatherTimer >= 1.5) {
               u.gatherTimer = 0;
               u.carryType = u.resourceTile.kind;
@@ -1332,6 +1383,7 @@ KON.Engine = (function () {
                 { x: u.x, y: 1.25, z: u.z },
                 { x: target.x, y: 0.75, z: target.z }
               );
+              if (KON.Audio) KON.Audio.playSpatial('arrow', u.x, u.z, controls.target, 24);
             } else {
               u.animPhase = 'raise';
               u.animTimer = 0;
@@ -1340,6 +1392,7 @@ KON.Engine = (function () {
                 { x: u.x, y: 0.9, z: u.z },
                 { x: target.x, y: 0.9, z: target.z }
               );
+              if (KON.Audio) KON.Audio.playSpatial('sword', u.x, u.z, controls.target, 22);
               if (Math.random() < 0.45) {
                 FX.spawnCombatEffect('spark', { x: target.x, y: 0.85, z: target.z });
               }
@@ -1375,6 +1428,10 @@ KON.Engine = (function () {
           b.z += nz * push;
         }
       }
+      // Enforce solid wall collision even after unit separation
+      const res = resolveBuildingCollision(a, a.x, a.z);
+      a.x = res.x;
+      a.z = res.z;
     }
 
     // Cleanup dead units & buildings
@@ -1419,17 +1476,80 @@ KON.Engine = (function () {
     }
   }
 
+  function getBuildingHalfExtents(b) {
+    if (b.type === 'tembok') {
+      return (b.rot === 1) ? { hx: 0.40, hz: 1.00 } : { hx: 1.00, hz: 0.40 };
+    }
+    if (b.type === 'gerbang') {
+      return (b.rot === 1) ? { hx: 0.48, hz: 0.98 } : { hx: 0.98, hz: 0.48 };
+    }
+    const half = (b.footprint || 1) * C.TILE_SIZE * 0.44;
+    return { hx: half, hz: half };
+  }
+
+  function resolveBuildingCollision(u, nx, nz) {
+    const rad = u.type === 'kavaleri' ? 0.50 : 0.36;
+    let x = nx;
+    let z = nz;
+    let blockedBy = null;
+    for (let i = 0; i < S.data.buildings.length; i++) {
+      const b = S.data.buildings[i];
+      if (b.hp <= 0) continue;
+      // Allow player units to pass cleanly through their OWN Candi Bentar gate
+      if (b.type === 'gerbang' && b.owner === u.owner) continue;
+      const ext = getBuildingHalfExtents(b);
+      const minX = b.x - ext.hx - rad;
+      const maxX = b.x + ext.hx + rad;
+      const minZ = b.z - ext.hz - rad;
+      const maxZ = b.z + ext.hz + rad;
+      if (x > minX && x < maxX && z > minZ && z < maxZ) {
+        const dLeft = x - minX;
+        const dRight = maxX - x;
+        const dTop = z - minZ;
+        const dBottom = maxZ - z;
+        const m = Math.min(dLeft, dRight, dTop, dBottom);
+        if (m === dLeft) x = minX;
+        else if (m === dRight) x = maxX;
+        else if (m === dTop) z = minZ;
+        else z = maxZ;
+        if (!blockedBy || b.owner !== u.owner) blockedBy = b;
+      }
+    }
+    return { x, z, blockedBy };
+  }
+
   function moveTowards(u, tx, tz, dt) {
     const dx = tx - u.x;
     const dz = tz - u.z;
     const dist = Math.hypot(dx, dz);
     if (dist < 0.05) return;
     const step = Math.min(dist, u.speed * dt);
-    u.x += (dx / dist) * step;
-    u.z += (dz / dist) * step;
+    const desiredX = u.x + (dx / dist) * step;
+    const desiredZ = u.z + (dz / dist) * step;
+    const col = resolveBuildingCollision(u, desiredX, desiredZ);
+
+    // If enemy hits a wall/gate/building, siege it instead of clipping through!
+    if (col.blockedBy && col.blockedBy.owner !== u.owner && u.owner === C.ENEMY_ID) {
+      u.targetId = col.blockedBy.id;
+    }
+
+    u.x = col.x;
+    u.z = col.z;
     u.rotY = Math.atan2(dx, dz);
+
+    const prevStride = Math.floor(u.walkPhase / Math.PI);
     u.walkPhase += dt * (u.type === 'kavaleri' ? 14 : 11);
+    const curStride = Math.floor(u.walkPhase / Math.PI);
     u._movingFrame = performance.now();
+
+    // Spatial footstep & horse hoof sound synced to stride
+    if (curStride > prevStride && KON.Audio) {
+      if (u.type === 'kavaleri') {
+        KON.Audio.playSpatial('horse', u.x, u.z, controls.target, 18);
+      } else {
+        KON.Audio.playSpatial('step', u.x, u.z, controls.target, 14);
+      }
+    }
   }
 
   function syncVisuals(dt, nowSec) {
@@ -1657,6 +1777,7 @@ KON.Engine = (function () {
   return {
     init,
     setBuildMode,
+    rotateBuild,
     confirmBuild,
     clearSelection,
     toggleSelectMode,

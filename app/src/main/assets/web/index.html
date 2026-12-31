@@ -47,6 +47,10 @@
       <button id="btn-raid" class="icon-toggle accent" aria-label="Picu Serangan Uji" title="Picu Serbuan Musuh">
         <svg viewBox="0 0 24 24"><path d="M14.5 4l5.5 5.5-10 10-4-4 10-10zM5 19l2-2M4 15l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
       </button>
+      <button id="btn-audio" class="icon-toggle" aria-label="Suara Musik" title="Mute / Unmute Audio">
+        <svg id="ic-audio-on" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+        <svg id="ic-audio-off" class="hidden" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor" opacity="0.65"/><path d="M16 9l5 6M21 9l-5 6" stroke="#EE7A6A" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
       <button id="btn-lan" class="icon-toggle" aria-label="Status LAN WebSocket" title="Arsitektur LAN">
         <span class="lan-dot" id="lan-dot"></span>
         <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.2" fill="currentColor"/><circle cx="6" cy="18" r="2.2" fill="currentColor"/><circle cx="18" cy="18" r="2.2" fill="currentColor"/><path d="M12 7.2V12M12 12L6 15.8M12 12l6 3.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
@@ -91,6 +95,7 @@
       <span id="build-bar-name">Tembok</span>
       <small id="build-bar-hint">Ketuk tile lalu Konfirmasi</small>
     </div>
+    <button id="btn-build-rotate" class="pill-btn rotate hidden" aria-label="Putar arah tembok" title="Putar Utara-Selatan / Timur-Barat">↻ T–B</button>
     <button id="btn-build-confirm" class="pill-btn confirm">Bangun</button>
     <button id="btn-build-cancel" class="pill-btn cancel">Batal</button>
   </div>
@@ -109,15 +114,21 @@
     </div>
   </div>
 
-  <!-- Bottom Floating Action & Upgrade Dock -->
+  <!-- Simplified Bottom Bar + On-Demand Popup Sheet -->
   <nav id="bottom-hud" class="bottom-hud" aria-label="Aksi Kerajaan">
+    <div id="dock-popup" class="dock-popup hidden">
+      <div class="dock-popup-head">
+        <span id="dock-popup-title">Bangun</span>
+        <span class="tier-badge" id="tier-summary">Desa · Perunggu</span>
+        <button id="btn-popup-close" class="popup-close" aria-label="Tutup Menu">&times;</button>
+      </div>
+      <div id="dock-actions" class="dock-actions"></div>
+    </div>
     <div class="dock-tabs">
-      <button class="tab-btn active" data-tab="build">Bangun</button>
+      <button class="tab-btn" data-tab="build">Bangun</button>
       <button class="tab-btn" data-tab="train">Latih</button>
       <button class="tab-btn" data-tab="tech">Upgrade</button>
-      <span class="tier-badge" id="tier-summary">Era Kayu</span>
     </div>
-    <div id="dock-actions" class="dock-actions"></div>
   </nav>
 
   <!-- LAN WebSocket Event Drawer Modal -->
@@ -158,6 +169,7 @@
 
   <!-- Game Modules -->
   <script src="js/config.js"></script>
+  <script src="js/audio.js"></script>
   <script src="js/network.js"></script>
   <script src="js/state.js"></script>
   <script src="js/fx.js"></script>

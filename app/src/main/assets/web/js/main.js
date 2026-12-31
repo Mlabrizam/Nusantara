@@ -38,6 +38,10 @@
   function boot() {
     const container = document.getElementById('canvas-container');
     try {
+      if (KON.Audio) {
+        KON.Audio.init();
+        window.addEventListener('pointerdown', () => KON.Audio.unlock(), { once: true });
+      }
       KON.UI.init();
       KON.Engine.init(container, KON.UI.sync, KON.UI.showToast);
 

@@ -213,7 +213,7 @@ body.mode-rain .atmosphere-overlay {
 /* Build Placement Confirm Bar */
 .build-bar {
   position: fixed;
-  bottom: calc(var(--safe-bottom) + 124px);
+  bottom: calc(var(--safe-bottom) + 64px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 26;
@@ -255,6 +255,13 @@ body.mode-rain .atmosphere-overlay {
   font-weight: 700;
   color: var(--text-main);
   letter-spacing: 0.02em;
+}
+
+.pill-btn.rotate {
+  background: rgba(197, 155, 56, 0.24);
+  border-color: var(--gold);
+  color: #FFF0C2;
+  white-space: nowrap;
 }
 
 .pill-btn.confirm {
@@ -335,7 +342,7 @@ body.mode-rain .atmosphere-overlay {
 /* Selection Chip */
 .selection-chip {
   position: fixed;
-  bottom: calc(var(--safe-bottom) + 124px);
+  bottom: calc(var(--safe-bottom) + 64px);
   left: calc(var(--safe-left) + 10px);
   z-index: 19;
   background: var(--bg-obsidian);
@@ -446,74 +453,125 @@ body.mode-rain .atmosphere-overlay {
   transform: scale(0.93);
 }
 
-/* Bottom Floating Action Dock */
+/* Bottom Floating Popup + Minimal 3-Button Bar */
 .bottom-hud {
   position: fixed;
   bottom: 0;
   left: 0;
   right: 0;
-  z-index: 20;
+  z-index: 22;
   padding: 0 calc(var(--safe-right) + 10px) calc(var(--safe-bottom) + 10px) calc(var(--safe-left) + 10px);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   pointer-events: none;
+}
+
+.dock-popup {
+  pointer-events: auto;
+  width: fit-content;
+  max-width: calc(100vw - 20px);
+  background: var(--bg-obsidian-strong);
+  border: 1px solid var(--border-bronze);
+  border-radius: 18px;
+  padding: 8px 10px 10px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.56);
+  animation: popUpSheet 0.16s ease-out;
+}
+
+@keyframes popUpSheet {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.dock-popup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 4px 6px;
+  border-bottom: 1px solid var(--border-subtle);
+  margin-bottom: 7px;
+}
+
+#dock-popup-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--gold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.popup-close {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-dim);
+  font-size: 18px;
+  line-height: 1;
+  padding: 0;
 }
 
 .dock-tabs {
   pointer-events: auto;
   display: flex;
   align-items: center;
-  gap: 4px;
-  background: var(--bg-obsidian);
+  gap: 6px;
+  background: var(--bg-obsidian-strong);
   border: 1px solid var(--border-bronze);
-  border-radius: 12px;
-  padding: 4px;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  border-radius: 14px;
+  padding: 5px 6px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
 
 .tab-btn {
-  min-height: 34px;
-  padding: 0 12px;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-dim);
-  font-size: 12px;
+  min-height: 38px;
+  min-width: 78px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: rgba(255, 244, 224, 0.06);
+  color: var(--text-main);
+  font-size: 12.5px;
   font-weight: 700;
-  transition: background 0.18s ease, color 0.18s ease;
+  letter-spacing: 0.02em;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
 }
 
 .tab-btn.active {
   background: linear-gradient(135deg, var(--terracotta), var(--terracotta-dark));
+  border-color: rgba(255, 200, 140, 0.42);
   color: #FFF4DF;
 }
 
 .tier-badge {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   color: var(--gold);
-  padding: 0 8px 0 6px;
-  border-left: 1px solid var(--border-subtle);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(197, 155, 56, 0.14);
+  border: 1px solid rgba(197, 155, 56, 0.28);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  margin-left: auto;
 }
 
 .dock-actions {
-  pointer-events: auto;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 6px;
   max-width: 100%;
   overflow-x: auto;
-  padding: 6px 8px;
-  background: var(--bg-obsidian);
-  border: 1px solid var(--border-bronze);
-  border-radius: 16px;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45);
+  padding: 2px 0;
   scrollbar-width: none;
 }
 

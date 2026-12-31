@@ -4,7 +4,7 @@ KON.UI = (function () {
   const C = KON.CONFIG;
   const S = KON.State;
 
-  let activeTab = 'build';
+  let activeTab = null; // null = popup closed by default for full 3D view
   let toastTimer = null;
 
   const ICONS = {
@@ -73,7 +73,10 @@ KON.UI = (function () {
           (!affordable ? ' disabled' : '');
         btn.innerHTML = `${ICONS[b.icon] || ''}<span class="act-name">${b.short}</span><span class="act-cost">${costLabel(b.cost)}</span>`;
         btn.onclick = () => {
-          KON.Engine.setBuildMode(S.data.buildMode === b.id ? null : b.id);
+          if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('click'); }
+          const nextMode = S.data.buildMode === b.id ? null : b.id;
+          KON.Engine.setBuildMode(nextMode);
+          if (nextMode) closePopup();
         };
         wrap.appendChild(btn);
       });
@@ -83,7 +86,10 @@ KON.UI = (function () {
         const btn = document.createElement('button');
         btn.className = 'act-btn' + (!affordable || popFull ? ' disabled' : '');
         btn.innerHTML = `${ICONS[u.icon] || ''}<span class="act-name">${u.short}</span><span class="act-cost">${costLabel(u.cost)}</span>`;
-        btn.onclick = () => KON.Engine.trainUnit(u.id);
+        btn.onclick = () => {
+          if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('click'); }
+          KON.Engine.trainUnit(u.id);
+        };
         wrap.appendChild(btn);
       });
     } else if (activeTab === 'tech') {
@@ -96,7 +102,10 @@ KON.UI = (function () {
         btn.className = 'act-btn' + (maxed ? ' maxed' : !affordable ? ' disabled' : '');
         const label = nextTier ? `${t.tiers[curLvl].label}` : `${t.tiers[2].label}`;
         btn.innerHTML = `<span class="act-lvl">Lv.${curLvl}</span>${ICONS['tech_' + t.id] || ''}<span class="act-name">${label}</span><span class="act-cost">${maxed ? 'PENUH' : costLabel(nextTier.cost)}</span>`;
-        btn.onclick = () => KON.Engine.upgradeTech(t.id);
+        btn.onclick = () => {
+          if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('click'); }
+          KON.Engine.upgradeTech(t.id);
+        };
         wrap.appendChild(btn);
       });
     }
@@ -125,17 +134,32 @@ KON.UI = (function () {
     document.getElementById('ic-weather-rain').classList.toggle('hidden', !isRain);
     document.getElementById('btn-weather').classList.toggle('active-rain', isRain);
 
-    // Build confirm bar
+    // Build confirm bar (+ rotate button for tembok/gerbang)
     const buildBar = document.getElementById('build-bar');
+    const rotateBtn = document.getElementById('btn-build-rotate');
     if (S.data.buildMode) {
       const def = C.BUILDINGS[S.data.buildMode];
       buildBar.classList.remove('hidden');
       document.getElementById('build-bar-name').textContent = def.name;
+      const canRot = S.data.buildMode === 'tembok' || S.data.buildMode === 'gerbang';
+      if (rotateBtn) {
+        rotateBtn.classList.toggle('hidden', !canRot);
+        rotateBtn.textContent = S.data.buildRot === 1 ? '↻ U–S' : '↻ T–B';
+      }
       document.getElementById('build-bar-hint').textContent = S.data.ghostTile.valid
-        ? `Tile (${S.data.ghostTile.gx},${S.data.ghostTile.gz}) · Siap bangun`
+        ? `Tile (${S.data.ghostTile.gx},${S.data.ghostTile.gz})` + (canRot ? (S.data.buildRot === 1 ? ' · U–S' : ' · T–B') : ' · Siap')
         : 'Tile terhalang!';
     } else {
       buildBar.classList.add('hidden');
+    }
+
+    // Audio mute icon state
+    if (KON.Audio) {
+      const muted = KON.Audio.isMuted();
+      const onIc = document.getElementById('ic-audio-on');
+      const offIc = document.getElementById('ic-audio-off');
+      if (onIc) onIc.classList.toggle('hidden', muted);
+      if (offIc) offIc.classList.toggle('hidden', !muted);
     }
 
     // Tactical select-mode button state
@@ -211,6 +235,7 @@ KON.UI = (function () {
               btn.innerHTML = `+ ${uDef.short}<small>${costLabel(uDef.cost)}</small>`;
               btn.onclick = ev => {
                 ev.stopPropagation();
+                if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('click'); }
                 KON.Engine.trainUnit(ut, ent.id);
               };
               trainRow.appendChild(btn);
@@ -242,36 +267,107 @@ KON.UI = (function () {
     pre.textContent = log.slice(0, 12).map(e => JSON.stringify(e)).join('\n');
   }
 
+  function closePopup() {
+    activeTab = null;
+    const popup = document.getElementById('dock-popup');
+    if (popup) popup.classList.add('hidden');
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  }
+
+  function openPopup(tab) {
+    const popup = document.getElementById('dock-popup');
+    const title = document.getElementById('dock-popup-title');
+    if (activeTab === tab) {
+      closePopup();
+      return;
+    }
+    activeTab = tab;
+    document.querySelectorAll('.tab-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.tab === tab);
+    });
+    if (title) {
+      title.textContent = tab === 'build' ? 'Bangun' : tab === 'train' ? 'Latih Pasukan' : 'Upgrade Era';
+    }
+    if (popup) popup.classList.remove('hidden');
+    renderDockActions(true);
+  }
+
   function init() {
-    // Tabs
+    // Bottom 3 minimalist buttons toggle popup sheet
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        activeTab = btn.dataset.tab;
-        renderDockActions(true);
+        if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('click'); }
+        openPopup(btn.dataset.tab);
       });
     });
 
-    document.getElementById('btn-time').addEventListener('click', () => KON.Engine.toggleTime());
-    document.getElementById('btn-weather').addEventListener('click', () => KON.Engine.toggleWeather());
-    document.getElementById('btn-raid').addEventListener('click', () => KON.Engine.triggerRaidWave());
+    const popupClose = document.getElementById('btn-popup-close');
+    if (popupClose) {
+      popupClose.addEventListener('click', () => {
+        if (KON.Audio) KON.Audio.play('click');
+        closePopup();
+      });
+    }
 
-    document.getElementById('btn-select-mode').addEventListener('click', () => KON.Engine.toggleSelectMode());
-    document.getElementById('btn-select-all').addEventListener('click', () => KON.Engine.selectAllArmy());
-    document.getElementById('btn-sel-clear').addEventListener('click', () => KON.Engine.clearSelection());
+    document.getElementById('btn-time').addEventListener('click', () => {
+      if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('click'); }
+      KON.Engine.toggleTime();
+    });
+    document.getElementById('btn-weather').addEventListener('click', () => {
+      if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('click'); }
+      KON.Engine.toggleWeather();
+    });
+    document.getElementById('btn-raid').addEventListener('click', () => {
+      if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('click'); }
+      KON.Engine.triggerRaidWave();
+    });
 
+    const audioBtn = document.getElementById('btn-audio');
+    if (audioBtn) {
+      audioBtn.addEventListener('click', () => {
+        if (KON.Audio) {
+          KON.Audio.unlock();
+          const muted = KON.Audio.toggleMute();
+          showToast(muted ? 'Audio dimatikan' : 'Audio & musik aktif');
+          sync();
+        }
+      });
+    }
+
+    document.getElementById('btn-select-mode').addEventListener('click', () => {
+      if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('select'); }
+      KON.Engine.toggleSelectMode();
+    });
+    document.getElementById('btn-select-all').addEventListener('click', () => {
+      if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('select'); }
+      KON.Engine.selectAllArmy();
+    });
+    document.getElementById('btn-sel-clear').addEventListener('click', () => {
+      if (KON.Audio) KON.Audio.play('click');
+      KON.Engine.clearSelection();
+    });
+
+    const rotBtn = document.getElementById('btn-build-rotate');
+    if (rotBtn) rotBtn.addEventListener('click', () => KON.Engine.rotateBuild());
     document.getElementById('btn-build-confirm').addEventListener('click', () => KON.Engine.confirmBuild());
-    document.getElementById('btn-build-cancel').addEventListener('click', () => KON.Engine.setBuildMode(null));
+    document.getElementById('btn-build-cancel').addEventListener('click', () => {
+      if (KON.Audio) KON.Audio.play('click');
+      KON.Engine.setBuildMode(null);
+    });
 
     // LAN Modal
     const lanModal = document.getElementById('lan-modal');
     document.getElementById('btn-lan').addEventListener('click', () => {
+      if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('click'); }
       lanModal.classList.remove('hidden');
       renderLanLog(KON.Network.getLog());
     });
-    document.getElementById('btn-lan-close').addEventListener('click', () => lanModal.classList.add('hidden'));
+    document.getElementById('btn-lan-close').addEventListener('click', () => {
+      if (KON.Audio) KON.Audio.play('click');
+      lanModal.classList.add('hidden');
+    });
     document.getElementById('btn-lan-connect').addEventListener('click', () => {
+      if (KON.Audio) KON.Audio.play('click');
       const url = document.getElementById('lan-url-input').value;
       KON.Network.connect(url);
     });
@@ -293,6 +389,10 @@ KON.UI = (function () {
       lanModal.classList.add('hidden');
       return true;
     }
+    if (activeTab !== null) {
+      closePopup();
+      return true;
+    }
     return false;
   }
 
@@ -300,6 +400,7 @@ KON.UI = (function () {
     init,
     sync,
     showToast,
+    closePopup,
     closeModalIfOpen
   };
 })();

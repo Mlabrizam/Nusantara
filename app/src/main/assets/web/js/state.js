@@ -30,6 +30,7 @@ KON.State = (function () {
     selectedUnitIds: [], // multi-unit selection IDs (player units)
     selectMode: false, // toggle marquee drag-box selection mode on mobile
     buildMode: null, // buildingType string | null
+    buildRot: 0, // 0 = Timur-Barat (E-W), 1 = Utara-Selatan (N-S)
     ghostTile: { gx: 14, gz: 18, valid: true },
     waveCount: 0,
     waveTimer: 26
@@ -238,7 +239,7 @@ KON.State = (function () {
     return true;
   }
 
-  function addBuilding(type, gx, gz, owner) {
+  function addBuilding(type, gx, gz, owner, rot) {
     const def = C.BUILDINGS[type];
     const fp = def.footprint || 1;
     const worldCenter = {
@@ -257,6 +258,7 @@ KON.State = (function () {
       owner,
       gx,
       gz,
+      rot: rot ? 1 : 0,
       footprint: fp,
       x: worldCenter.x,
       z: worldCenter.z,
@@ -339,7 +341,7 @@ KON.State = (function () {
       resources: data.resources,
       factionTech: data.factionTech,
       env: data.env,
-      buildings: data.buildings.map(b => ({ id: b.id, type: b.type, owner: b.owner, gx: b.gx, gz: b.gz, hp: b.hp })),
+      buildings: data.buildings.map(b => ({ id: b.id, type: b.type, owner: b.owner, gx: b.gx, gz: b.gz, rot: b.rot || 0, hp: b.hp })),
       units: data.units.map(u => ({ id: u.id, type: u.type, owner: u.owner, x: +u.x.toFixed(2), z: +u.z.toFixed(2), hp: u.hp }))
     });
   }
