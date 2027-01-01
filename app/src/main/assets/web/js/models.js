@@ -61,7 +61,11 @@ KON.Models = (function () {
     cowWhite: new THREE.MeshStandardMaterial({ color: 0xEBE5D8, roughness: 0.82, flatShading: true }),
     hornBone: new THREE.MeshStandardMaterial({ color: 0xE2D7BD, roughness: 0.7, flatShading: true }),
     quantumWhite: new THREE.MeshStandardMaterial({ color: 0xF1F7FB, emissive: 0x2FA3C8, emissiveIntensity: 0.34, roughness: 0.18, metalness: 0.62, flatShading: true }),
-    plasmaLime: new THREE.MeshStandardMaterial({ color: 0x8BFFB0, emissive: 0x1ED67E, emissiveIntensity: 0.9, roughness: 0.14, flatShading: true })
+    plasmaLime: new THREE.MeshStandardMaterial({ color: 0x8BFFB0, emissive: 0x1ED67E, emissiveIntensity: 0.9, roughness: 0.14, flatShading: true }),
+    paddyWater: new THREE.MeshStandardMaterial({ color: 0x5A998E, roughness: 0.24, metalness: 0.36, flatShading: true }),
+    paddyMud: new THREE.MeshStandardMaterial({ color: 0x7A5E3B, roughness: 0.9, flatShading: true }),
+    riceGreen: new THREE.MeshStandardMaterial({ color: 0x7EB848, roughness: 0.84, flatShading: true }),
+    riceGold: new THREE.MeshStandardMaterial({ color: 0xD9B94E, roughness: 0.82, flatShading: true })
   };
 
   function getWallMaterial(tier) {
@@ -546,8 +550,47 @@ KON.Models = (function () {
       });
       grp.userData.hpBar = createHpBar(1.4, 1.25);
       grp.add(grp.userData.hpBar);
+    } else if (type === 'sawah') {
+      // Sawah (Irrigated Rice Paddy) producing food when tended by workers!
+      const base = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.12, 3.8), mats.paddyMud);
+      base.position.y = 0.06;
+      base.receiveShadow = true;
+      grp.add(base);
+
+      // Shallow shimmering paddy water basin split into 4 neat plots by earthen dikes (pematang)
+      const water = new THREE.Mesh(new THREE.BoxGeometry(3.45, 0.07, 3.45), mats.paddyWater);
+      water.position.y = 0.11;
+      water.receiveShadow = true;
+      grp.add(water);
+      const dikeX = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.16, 0.18), mats.paddyMud);
+      dikeX.position.y = 0.13;
+      const dikeZ = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 3.6), mats.paddyMud);
+      dikeZ.position.y = 0.13;
+      grp.add(dikeX, dikeZ);
+
+      // Lush green/golden rice rows in each quadrant
+      const stalkMat = lv >= 4 ? mats.riceGold : mats.riceGreen;
+      const plotCenters = [[-0.85, -0.85], [0.85, -0.85], [-0.85, 0.85], [0.85, 0.85]];
+      plotCenters.forEach(([px, pz], idx) => {
+        const m = idx % 2 === 0 ? stalkMat : mats.riceGreen;
+        for (let r = -1; r <= 1; r++) {
+          const row = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.24, 0.16), m);
+          row.position.set(px, 0.24, pz + r * 0.36);
+          grp.add(row);
+        }
+      });
+
+      // Tiny bamboo scarecrow / gubuk sawah marker on one corner
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.95, 5), mats.teakLight);
+      post.position.set(-1.52, 0.55, -1.52);
+      const hat = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.22, 6), mats.straw);
+      hat.position.set(-1.52, 1.06, -1.52);
+      grp.add(post, hat);
+
+      grp.userData.hpBar = createHpBar(2.0, 1.45);
+      grp.add(grp.userData.hpBar);
     } else if (type === 'peternakan') {
-      // Livestock Ranch (Kandang Ternak) generating steady Food
+      // Livestock Ranch (Kandang Ternak) generating Food when worked by pekerja
       const pad = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.12, 3.6), mats.straw);
       pad.position.y = 0.06;
       pad.receiveShadow = true;
@@ -1269,6 +1312,54 @@ KON.Models = (function () {
       bodyRoot.add(chassis, armorPlates, prow, frontDeck, weaponPivot, fPole, flag);
       grp.userData.hpBar = createHpBar(1.6, 2.68);
       grp.add(grp.userData.hpBar);
+    } else if (type === 'tank_ringan') {
+      // Light Fast Tank / Scout Vehicle / Pelontar Cepat
+      const treadMat = weaponTier >= 5 ? mats.tireBlack : mats.teakDark;
+      const hullMat = weaponTier >= 7 ? mats.quantumWhite : weaponTier >= 5 ? mats.marketTeal : weaponTier === 4 ? mats.darkSteel : mats.teakLight;
+      const treadL = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.34, 1.68), treadMat);
+      treadL.position.set(-0.54, 0.17, 0);
+      const treadR = treadL.clone(); treadR.position.x = 0.54;
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.38, 1.62), hullMat);
+      hull.position.y = 0.40;
+      const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.46, 0.34, 6), kMats.cloth);
+      turret.position.set(0, 0.72, 0.02);
+      const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.85, 4), mats.gold);
+      ant.position.set(-0.26, 1.12, -0.22);
+      weaponPivot.position.set(0, 0.74, 0.36);
+      const barrelMat = weaponTier >= 7 ? mats.plasmaLime : weaponTier >= 6 ? mats.plasmaCyan : mats.darkSteel;
+      const gun = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 1.25, 6), barrelMat);
+      gun.rotation.x = Math.PI / 2;
+      gun.position.z = 0.58;
+      weaponPivot.add(gun);
+      bodyRoot.add(treadL, treadR, hull, turret, ant, weaponPivot);
+      grp.userData.hpBar = createHpBar(1.35, 1.78);
+      grp.add(grp.userData.hpBar);
+    } else if (type === 'tank_berat') {
+      // Heavy Armored Twin-Barrel Tank / Titan / Artileri Berat
+      const treadMat = weaponTier >= 5 ? mats.tireBlack : mats.teakDark;
+      const hullMat = weaponTier >= 7 ? mats.quantumWhite : weaponTier >= 6 ? mats.darkSteel : weaponTier >= 4 ? mats.andesiteDark : mats.iron;
+      const treadL = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.50, 2.48), treadMat);
+      treadL.position.set(-0.84, 0.25, 0);
+      const treadR = treadL.clone(); treadR.position.x = 0.84;
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.56, 2.34), hullMat);
+      hull.position.y = 0.56;
+      const skirt = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.22, 2.18), kMats.trim);
+      skirt.position.y = 0.48;
+      const turret = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.54, 1.38), kMats.cloth);
+      turret.position.set(0, 1.08, -0.10);
+      const cupola = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.30, 0.16, 6), mats.gold);
+      cupola.position.set(0, 1.40, -0.22);
+      weaponPivot.position.set(0, 1.08, 0.58);
+      const bMat = weaponTier >= 7 ? mats.plasmaLime : weaponTier >= 6 ? mats.plasmaCyan : mats.darkSteel;
+      [-0.22, 0.22].forEach(bx => {
+        const gun = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 1.88, 6), bMat);
+        gun.rotation.x = Math.PI / 2;
+        gun.position.set(bx, 0, 0.86);
+        weaponPivot.add(gun);
+      });
+      bodyRoot.add(treadL, treadR, hull, skirt, turret, cupola, weaponPivot);
+      grp.userData.hpBar = createHpBar(1.9, 2.35);
+      grp.add(grp.userData.hpBar);
     } else if (type === 'kavaleri' && weaponTier >= 5) {
       // Combat Motorcycle / Motor Tempur (replaces horse at Lv.5+!)
       const wRad = 0.30;
@@ -1576,7 +1667,7 @@ KON.Models = (function () {
       grp.add(grp.userData.hpBar);
     }
 
-    const ringScale = (type === 'kapal_perang' || type === 'kapal_angkut') ? 2.4 : (type === 'perahu_ikan' || type === 'pelontar' || type === 'roket' || type === 'roket_balistik' || type === 'roket_anti' || type === 'pesawat' || type === 'pesawat_tempur' || type === 'helikopter') ? 1.85 : 1.0;
+    const ringScale = (type === 'kapal_perang' || type === 'kapal_angkut') ? 2.4 : (type === 'perahu_ikan' || type === 'pelontar' || type === 'tank_ringan' || type === 'tank_berat' || type === 'roket' || type === 'roket_balistik' || type === 'roket_anti' || type === 'pesawat' || type === 'pesawat_tempur' || type === 'helikopter') ? 1.85 : 1.0;
     const teamRingGeo = new THREE.RingGeometry(0.34 * ringScale, 0.42 * ringScale, 20);
     teamRingGeo.rotateX(-Math.PI / 2);
     const teamRing = new THREE.Mesh(

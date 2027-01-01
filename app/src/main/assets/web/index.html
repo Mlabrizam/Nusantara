@@ -18,19 +18,19 @@
     <div class="res-strip" role="status" aria-live="polite">
       <div class="res-chip" title="Kayu">
         <svg class="ic" viewBox="0 0 24 24"><path d="M5 18L19 6M7 6l3 3M14 15l3 3M4 14l4 4M16 4l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="4" y="13" width="16" height="5" rx="2" fill="currentColor" opacity="0.28"/></svg>
-        <span id="res-wood">360</span>
+        <span id="res-wood">100</span>
       </div>
       <div class="res-chip" title="Pangan">
         <svg class="ic" viewBox="0 0 24 24"><path d="M12 20V5M12 9c-3 0-5-2-5-4 2 0 4 1 5 4zm0 4c3 0 5-2 5-4-2 0-4 1-5 4zm0 4c-3 0-5-2-5-4 2 0 4 1 5 4z" fill="currentColor"/></svg>
-        <span id="res-food">300</span>
+        <span id="res-food">100</span>
       </div>
       <div class="res-chip gold" title="Emas">
         <svg class="ic" viewBox="0 0 24 24"><polygon points="12,3 21,9 18,19 6,19 3,9" fill="currentColor" opacity="0.9"/><polygon points="12,3 17,9 12,19 7,9" fill="#FFF3C4" opacity="0.45"/></svg>
-        <span id="res-gold">260</span>
+        <span id="res-gold">100</span>
       </div>
       <div class="res-chip pop" title="Populasi">
         <svg class="ic" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3" fill="currentColor"/><path d="M3 19c0-3 2.5-5 6-5s6 2 6 5" fill="currentColor"/><circle cx="16.5" cy="9.5" r="2.2" fill="currentColor" opacity="0.7"/><path d="M15 19c0-2 1.2-3.5 3.5-3.8 1.5-.2 2.5 1.2 2.5 3.8" fill="currentColor" opacity="0.7"/></svg>
-        <span id="res-pop">6/15</span>
+        <span id="res-pop">0/15</span>
       </div>
     </div>
 
@@ -104,9 +104,25 @@
     </button>
   </div>
 
-  <!-- Transparent Interactive Minimap (tap or drag to jump camera fast) -->
-  <div id="minimap-wrap" class="minimap-wrap" aria-label="Peta Mini — ketuk untuk berpindah kamera">
-    <canvas id="minimap-canvas" width="116" height="116"></canvas>
+  <!-- Transparent Interactive Minimap + Armada & Perintah Symbol Triggers Right Beneath -->
+  <div id="minimap-cluster" class="minimap-cluster">
+    <div id="minimap-wrap" class="minimap-wrap" aria-label="Peta Mini — ketuk untuk berpindah kamera">
+      <canvas id="minimap-canvas" width="116" height="116"></canvas>
+    </div>
+    <div class="dock-tabs map-dock-tabs" role="toolbar" aria-label="Armada dan Perintah">
+      <button class="tab-btn tab-icon-btn" data-tab="train" aria-label="Armada Pasukan" title="Armada Pasukan">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3l7 3v5.5c0 4.5-3 7.6-7 9.2-4-1.6-7-4.7-7-9.2V6l7-3z" fill="currentColor" fill-opacity="0.22"/>
+          <path d="M9 14l6-6M13 8h2v2M9 10l6 6"/>
+        </svg>
+      </button>
+      <button class="tab-btn tab-icon-btn" data-tab="cmd" aria-label="Perintah Pasukan" title="Perintah Pasukan">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 3v18"/>
+          <path d="M5 4h11l-2.5 4L16 12H5" fill="currentColor" fill-opacity="0.28"/>
+        </svg>
+      </button>
+    </div>
   </div>
 
   <!-- Subtle Transparent Floating Era / Toast Banner -->
@@ -145,24 +161,15 @@
     </div>
   </div>
 
-  <!-- Simplified Transparent Bottom Bar + On-Demand Popup Sheet -->
-  <nav id="bottom-hud" class="bottom-hud" aria-label="Aksi Kerajaan">
+  <!-- Footer-Docked On-Demand Popup Sheet (Armada / Perintah) -->
+  <nav id="bottom-hud" class="bottom-hud" aria-label="Panel Armada dan Perintah">
     <div id="dock-popup" class="dock-popup hidden">
       <div class="dock-popup-head">
-        <span id="dock-popup-title">Bangun</span>
+        <span id="dock-popup-title">Armada</span>
         <span class="tier-badge" id="tier-summary">Desa · Perunggu</span>
         <button id="btn-popup-close" class="popup-close" aria-label="Tutup Menu">&times;</button>
       </div>
       <div id="dock-actions" class="dock-actions"></div>
-    </div>
-    <div class="dock-tabs">
-      <button class="tab-btn" data-tab="train">Armada</button>
-      <button class="tab-btn tab-icon-btn" data-tab="cmd" aria-label="Perintah Pasukan" title="Perintah Pasukan">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M5 3v18"/>
-          <path d="M5 4h11l-2.5 4L16 12H5" fill="currentColor" fill-opacity="0.28"/>
-        </svg>
-      </button>
     </div>
   </nav>
 

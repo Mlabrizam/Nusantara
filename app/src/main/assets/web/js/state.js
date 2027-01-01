@@ -816,6 +816,8 @@ KON.State = (function () {
     if (type === 'tombak' && ft.senjata >= 4) effRange = ft.senjata >= 7 ? 9.4 : 7.8;
     else if (type === 'pemanah' && ft.senjata >= 4) effRange = ft.senjata >= 7 ? 13.0 : 11.4;
     else if (type === 'pelontar' && ft.senjata >= 4) effRange = ft.senjata >= 7 ? 18.2 : ft.senjata >= 5 ? 16.5 : 14.8;
+    else if (type === 'tank_ringan' && ft.senjata >= 4) effRange = ft.senjata >= 7 ? 15.6 : ft.senjata >= 5 ? 14.0 : 12.8;
+    else if (type === 'tank_berat' && ft.senjata >= 4) effRange = ft.senjata >= 7 ? 19.6 : ft.senjata >= 5 ? 17.8 : 16.0;
     if (type === 'kavaleri' && ft.senjata >= 5) effSpeed = ft.senjata >= 7 ? 6.8 : 5.95;
 
     const u = {
@@ -832,7 +834,7 @@ KON.State = (function () {
       range: effRange,
       speed: effSpeed,
       cooldown: def.cooldown,
-      splashRadius: def.splashRadius || (type === 'pelontar' && ft.senjata >= 5 ? 3.5 : 0),
+      splashRadius: def.splashRadius || ((type === 'pelontar' || type === 'tank_berat') && ft.senjata >= 5 ? 3.5 : 0),
       isWater: !!def.isWater,
       isAir: !!def.isAir,
       isRocket: !!def.isRocket,
@@ -907,15 +909,8 @@ KON.State = (function () {
     const gx = c.gx;
     const gz = c.gz;
 
-    // Start every kingdom with ONLY the Istana (Pendopo) and starter workers!
+    // Start every kingdom with ONLY the Istana (Pendopo) — no workers, farms, or other buildings yet!
     addBuilding('pendopo', gx - 1, gz - 1, kid, 0);
-
-    const p1 = C.gridToWorld(gx - 2, gz + 1);
-    const p2 = C.gridToWorld(gx + 1, gz - 2);
-    const p3 = C.gridToWorld(gx - 1, gz + 2);
-    addUnit('pekerja', p1.x, p1.z, kid);
-    addUnit('pekerja', p2.x, p2.z, kid);
-    addUnit('pekerja', p3.x, p3.z, kid);
   }
 
   function initMatch(opts) {
@@ -957,7 +952,7 @@ KON.State = (function () {
     data.gameOver = false;
     data.victory = false;
     data.started = true;
-    data.resources = { wood: 420, food: 340, gold: 300 };
+    data.resources = { wood: 100, food: 100, gold: 100 };
     data.factionTech = { tembok: 1, senjata: 1, istana: 1 };
     nextId = 1;
 
@@ -970,7 +965,7 @@ KON.State = (function () {
         name: kDef.name,
         isPlayer: isP,
         defeated: false,
-        resources: isP ? data.resources : (isHard ? { wood: 700, food: 650, gold: 600 } : { wood: 340, food: 290, gold: 250 }),
+        resources: isP ? data.resources : { wood: 100, food: 100, gold: 100 },
         tech: isP ? data.factionTech : { tembok: 1, senjata: 1, istana: 1 },
         aiAttackTimer: isHard ? (22 + Math.random() * 10) : (34 + Math.random() * 14),
         aiUpgradeTimer: isHard ? (8 + Math.random() * 6) : (16 + Math.random() * 8)

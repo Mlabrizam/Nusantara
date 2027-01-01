@@ -278,6 +278,23 @@ KON.CONFIG = {
       hasTorch: false,
       icon: 'jembatan'
     },
+    sawah: {
+      id: 'sawah',
+      name: 'Sawah',
+      short: 'Sawah',
+      cost: { wood: 30, food: 0, gold: 15 },
+      hp: 260,
+      popBonus: 0,
+      footprint: 2,
+      vision: 4,
+      buildTime: 7,
+      foodPerSec: 2.8,
+      requiresWorker: true,
+      maxWorkers: 3,
+      buildable: true,
+      hasTorch: false,
+      icon: 'sawah'
+    },
     peternakan: {
       id: 'peternakan',
       name: 'Peternakan',
@@ -289,6 +306,8 @@ KON.CONFIG = {
       vision: 5,
       buildTime: 9,
       foodPerSec: 3.4,
+      requiresWorker: true,
+      maxWorkers: 3,
       buildable: true,
       hasTorch: false,
       icon: 'peternakan'
@@ -455,10 +474,53 @@ KON.CONFIG = {
       splashRadius: 2.8,
       vision: 9,
       isSiege: true,
+      tankModel: 'medium',
       requiresTech: { istana: 2 },
       trainTime: 9.0,
       spawnAt: 'pabrik_tank',
       icon: 'pelontar'
+    },
+    tank_ringan: {
+      id: 'tank_ringan',
+      name: 'Tank Ringan',
+      short: 'T.Ringan',
+      cost: { wood: 85, food: 35, gold: 80 },
+      hp: 340,
+      enemyHp: 210,
+      attack: 38,
+      enemyAttack: 24,
+      range: 11.5,
+      speed: 3.5,
+      cooldown: 1.45,
+      splashRadius: 1.4,
+      vision: 10,
+      isSiege: true,
+      tankModel: 'light',
+      requiresTech: { istana: 2 },
+      trainTime: 7.0,
+      spawnAt: 'pabrik_tank',
+      icon: 'tank_ringan'
+    },
+    tank_berat: {
+      id: 'tank_berat',
+      name: 'Tank Berat',
+      short: 'T.Berat',
+      cost: { wood: 145, food: 55, gold: 140 },
+      hp: 720,
+      enemyHp: 420,
+      attack: 82,
+      enemyAttack: 46,
+      range: 14.2,
+      speed: 1.75,
+      cooldown: 3.25,
+      splashRadius: 3.8,
+      vision: 9,
+      isSiege: true,
+      tankModel: 'heavy',
+      requiresTech: { istana: 2 },
+      trainTime: 11.5,
+      spawnAt: 'pabrik_tank',
+      icon: 'tank_berat'
     },
     pesawat: {
       id: 'pesawat',
@@ -722,6 +784,8 @@ KON.CONFIG = {
     if (type === 'pemanah') return wt >= 7 ? 'Trooper Roket Plasma' : wt >= 5 ? 'Pembawa Roket' : wt >= 4 ? 'Penembak Senapan' : 'Pemanah Royal';
     if (type === 'kavaleri') return wt >= 7 ? 'Hoverbike' : wt >= 5 ? 'Motor Tempur' : wt >= 4 ? 'Kavaleri Baja' : 'Kavaleri Surya';
     if (type === 'pelontar') return wt >= 7 ? 'Tank Laser' : wt >= 5 ? 'Tank Tempur' : wt >= 4 ? 'Meriam Baja' : 'Pelontar Batu';
+    if (type === 'tank_ringan') return wt >= 7 ? 'Scout Plasma' : wt >= 5 ? 'Tank Ringan' : wt >= 4 ? 'Meriam Cepat' : 'Pelontar Cepat';
+    if (type === 'tank_berat') return wt >= 7 ? 'Tank Titan' : wt >= 5 ? 'Tank Berat' : wt >= 4 ? 'Meriam Berat' : 'Artileri Berat';
     return (this.UNITS[type] && this.UNITS[type].name) || type;
   },
 

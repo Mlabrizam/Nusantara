@@ -1328,7 +1328,7 @@ KON.Engine = (function () {
           u.path = [];
         } else assignNearestResource(u);
       } else if (u.type === 'perahu_ikan') assignNearestFishSpot(u);
-      else if (src && src.type === 'barak' && src.rallyX != null && src.rallyZ != null) {
+      else if (src && isMilitaryRallyBuilding(src.type) && src.rallyX != null && src.rallyZ != null) {
         u.task = 'move';
         u.targetPos = {
           x: src.rallyX + (Math.random() - 0.5) * 1.4,
@@ -1388,6 +1388,8 @@ KON.Engine = (function () {
             if (u.type === 'tombak' && msg.level >= 4) u.range = msg.level >= 7 ? 9.4 : 7.8;
             else if (u.type === 'pemanah' && msg.level >= 4) u.range = msg.level >= 7 ? 13.0 : 11.4;
             else if (u.type === 'pelontar' && msg.level >= 4) { u.range = msg.level >= 7 ? 18.2 : msg.level >= 5 ? 16.5 : 14.8; if (msg.level >= 5) u.splashRadius = 3.5; }
+            else if (u.type === 'tank_ringan' && msg.level >= 4) { u.range = msg.level >= 7 ? 15.6 : msg.level >= 5 ? 14.0 : 12.8; }
+            else if (u.type === 'tank_berat' && msg.level >= 4) { u.range = msg.level >= 7 ? 19.6 : msg.level >= 5 ? 17.8 : 16.0; if (msg.level >= 5) u.splashRadius = 4.2; }
             if (u.type === 'kavaleri' && msg.level >= 5) u.speed = msg.level >= 7 ? 6.8 : 5.95;
 
             rebuildUnitMesh(u);
@@ -2148,6 +2150,7 @@ KON.Engine = (function () {
             workers.forEach(w => {
               w.task = 'build';
               w.buildTargetId = tappedEntity.id;
+              w.farmBuildingId = null;
               w.huntAnimalId = null;
               w.resourceTile = null;
               w.hospitalTargetId = null;
@@ -2157,6 +2160,36 @@ KON.Engine = (function () {
             showCommandPing(tappedEntity.x, tappedEntity.z, false);
             if (KON.Audio) KON.Audio.play('click');
             if (onToast) onToast(`${workers.length} pekerja membangun ${C.BUILDINGS[tappedEntity.type].name}!`);
+            return;
+          }
+        }
+
+        // Selected worker(s) tap own finished Sawah or Peternakan -> assign to farm food!
+        if (kind === 'building' && tappedEntity && !tappedEntity.underConstruction && tappedEntity.owner === pid &&
+            (tappedEntity.type === 'sawah' || tappedEntity.type === 'peternakan') && selectedUnits.length > 0) {
+          const workers = selectedUnits.filter(u => u.type === 'pekerja' && !u.inTransport && !u.inHospital && !u.inPalace);
+          if (workers.length > 0) {
+            const cap = (C.BUILDINGS[tappedEntity.type] && C.BUILDINGS[tappedEntity.type].maxWorkers) || 3;
+            const current = S.data.units.filter(u => u.hp > 0 && u.type === 'pekerja' && u.farmBuildingId === tappedEntity.id && u.task === 'farm' && !workers.includes(u)).length;
+            const room = Math.max(0, cap - current);
+            const assigned = workers.slice(0, room);
+            if (assigned.length > 0) {
+              assigned.forEach(w => {
+                w.task = 'farm';
+                w.farmBuildingId = tappedEntity.id;
+                w.buildTargetId = null;
+                w.huntAnimalId = null;
+                w.resourceTile = null;
+                w.hospitalTargetId = null;
+                w.boardTargetId = null;
+                w.path = [];
+              });
+              showCommandPing(tappedEntity.x, tappedEntity.z, false);
+              if (KON.Audio) KON.Audio.play('click');
+              if (onToast) onToast(`${assigned.length} pekerja mengelola ${C.BUILDINGS[tappedEntity.type].name}!`);
+            } else if (onToast) {
+              onToast(`${C.BUILDINGS[tappedEntity.type].name} sudah penuh (maks ${cap} pekerja)`);
+            }
             return;
           }
         }
@@ -2269,12 +2302,12 @@ KON.Engine = (function () {
         } else {
           S.data.selectedUnitIds = [];
           S.data.selection = { kind, id };
-          // Auto-activate rally flag targeting on SINGLE CLICK of your Barak or Pendopo!
-          if (kind === 'building' && tappedEntity && tappedEntity.owner === pid && (tappedEntity.type === 'barak' || tappedEntity.type === 'pendopo')) {
+          // Auto-activate rally flag targeting on SINGLE CLICK of Pendopo, Barak, Tank Factory, Air Base, or Rocket Silo!
+          if (kind === 'building' && tappedEntity && tappedEntity.owner === pid && isRallyBuilding(tappedEntity.type)) {
             S.data.rallyMode = id;
-            if (onToast) onToast(tappedEntity.type === 'barak'
-              ? 'Ketuk peta untuk arahkan bendera pasukan'
-              : 'Ketuk tanah/SDA/hewan untuk arahkan bendera pekerja');
+            if (onToast) onToast(tappedEntity.type === 'pendopo'
+              ? 'Ketuk tanah/SDA/hewan untuk arahkan bendera pekerja'
+              : `Ketuk peta untuk arahkan bendera ${C.BUILDINGS[tappedEntity.type].name}`);
           } else {
             S.data.rallyMode = null;
           }
@@ -2294,10 +2327,10 @@ KON.Engine = (function () {
       const tile = S.getTile(g.gx, g.gz);
       showCursorAt(pt.x, pt.z);
 
-      // Single-click Pendopo/Barak auto rally flag placement on ground or resource!
+      // Single-click Pendopo/Barak/Tank/Air/Rocket auto rally flag placement on ground or resource!
       if (S.data.rallyMode) {
         const rb = S.data.buildings.find(b => b.id === S.data.rallyMode && b.owner === pid && b.hp > 0);
-        if (rb && (rb.type === 'barak' || rb.type === 'pendopo')) {
+        if (rb && isRallyBuilding(rb.type)) {
           rb.rallyX = pt.x;
           rb.rallyZ = pt.z;
           if (rb.type === 'pendopo' && tile && (tile.terrain === 'forest' || tile.terrain === 'paddy' || tile.terrain === 'gold')) {
@@ -2309,9 +2342,9 @@ KON.Engine = (function () {
           updateRallyGuide();
           showCommandPing(pt.x, pt.z, false);
           if (KON.Audio) KON.Audio.play('select');
-          if (onToast) onToast(rb.type === 'barak'
-            ? 'Bendera pasukan dipasang!'
-            : (rb.rallyResource ? 'Bendera pekerja diarahkan ke sumber daya!' : 'Bendera pekerja dipasang!'));
+          if (onToast) onToast(rb.type === 'pendopo'
+            ? (rb.rallyResource ? 'Bendera pekerja diarahkan ke sumber daya!' : 'Bendera pekerja dipasang!')
+            : `Bendera ${C.BUILDINGS[rb.type].name} dipasang!`);
           haptic(16);
           if (onUiSync) onUiSync();
           return;
@@ -2487,6 +2520,13 @@ KON.Engine = (function () {
     }
   }
 
+  function isMilitaryRallyBuilding(type) {
+    return type === 'barak' || type === 'pabrik_tank' || type === 'pangkalan_udara' || type === 'silo_roket';
+  }
+  function isRallyBuilding(type) {
+    return type === 'pendopo' || isMilitaryRallyBuilding(type);
+  }
+
   function updateRallyGuide() {
     if (rallyGuideLine) {
       worldGroup.remove(rallyGuideLine);
@@ -2496,7 +2536,7 @@ KON.Engine = (function () {
     const sel = S.data.selection;
     if (!sel || sel.kind !== 'building') return;
     const b = S.data.buildings.find(x => x.id === sel.id && x.owner === S.data.playerFactionId && x.hp > 0);
-    if (!b || (b.type !== 'barak' && b.type !== 'pendopo') || b.rallyX == null || b.rallyZ == null) return;
+    if (!b || !isRallyBuilding(b.type) || b.rallyX == null || b.rallyZ == null) return;
     const pts = [];
     const steps = 16;
     for (let i = 0; i <= steps; i++) {
@@ -2514,7 +2554,7 @@ KON.Engine = (function () {
 
   function toggleRallyMode(buildingId) {
     const pid = S.data.playerFactionId;
-    const b = S.data.buildings.find(x => x.id === buildingId && x.owner === pid && (x.type === 'barak' || x.type === 'pendopo') && x.hp > 0);
+    const b = S.data.buildings.find(x => x.id === buildingId && x.owner === pid && isRallyBuilding(x.type) && x.hp > 0);
     if (!b) return;
     S.data.rallyMode = buildingId;
     if (onUiSync) onUiSync();
@@ -2606,6 +2646,7 @@ KON.Engine = (function () {
       const walls = myBuildings.filter(b => b.type === 'tembok');
       const houses = myBuildings.filter(b => b.type === 'bale');
       const farms = myBuildings.filter(b => b.type === 'peternakan');
+      const sawahs = myBuildings.filter(b => b.type === 'sawah');
 
       // Helper for AI to auto-construct buildings around its Pendopo
       const tryAiBuild = bType => {
@@ -2666,7 +2707,8 @@ KON.Engine = (function () {
 
       if (pendopo && !barak) barak = tryAiBuild('barak');
       if (pendopo && houses.length < (isHard ? 3 : 1) && aliveUnits.length >= 6) tryAiBuild('bale');
-      if (pendopo && farms.length < (isHard ? 2 : 1)) tryAiBuild('peternakan');
+      if (pendopo && sawahs.length < (isHard ? 2 : 1) && workers.length >= 1) tryAiBuild('sawah');
+      if (pendopo && farms.length < (isHard ? 2 : 1) && workers.length >= 2) tryAiBuild('peternakan');
       if (pendopo && ft.istana >= 2 && !tankFac) tankFac = tryAiBuild('pabrik_tank');
       if (pendopo && ft.istana >= 3 && !rsakit && isHard) tryAiBuild('rumah_sakit');
       if (pendopo && ft.istana >= 5 && !airBase) airBase = tryAiBuild('pangkalan_udara');
@@ -2683,9 +2725,20 @@ KON.Engine = (function () {
         tryAiBuild('menara');
       }
 
-      // Keep idle AI workers gathering wood/food/gold
+      // Keep idle AI workers farming sawah/peternakan or gathering wood/food/gold
       workers.forEach(w => {
-        if (w.task === 'idle' || (!w.resourceTile && !w.huntAnimalId)) assignNearestResource(w);
+        if (w.task === 'farm' && w.farmBuildingId) return;
+        if (w.task === 'idle' || (!w.resourceTile && !w.huntAnimalId)) {
+          const openFarm = myBuildings.find(b =>
+            (b.type === 'sawah' || b.type === 'peternakan') && !b.underConstruction &&
+            workers.filter(ow => ow.task === 'farm' && ow.farmBuildingId === b.id).length < 1
+          );
+          if (openFarm && Math.random() < 0.5) {
+            w.task = 'farm'; w.farmBuildingId = openFarm.id; w.resourceTile = null; w.huntAnimalId = null; w.path = [];
+          } else {
+            assignNearestResource(w);
+          }
+        }
       });
 
       // Train replacement workers up to difficulty cap (6 on Sulit)
@@ -2728,7 +2781,9 @@ KON.Engine = (function () {
         if (combatUnits.length >= aiMaxArmy) break;
         const candidates = [];
         if (barak) candidates.push({ ut: 'tombak', b: barak }, { ut: 'pemanah', b: barak }, { ut: 'kavaleri', b: barak });
-        if (tankFac && ft.istana >= 2) candidates.push({ ut: 'pelontar', b: tankFac }, { ut: 'pelontar', b: tankFac });
+        if (tankFac && ft.istana >= 2) {
+          candidates.push({ ut: 'pelontar', b: tankFac }, { ut: 'tank_ringan', b: tankFac }, { ut: 'tank_berat', b: tankFac });
+        }
         if (airBase && ft.istana >= 5) {
           candidates.push({ ut: 'pesawat', b: airBase }, { ut: 'pesawat_tempur', b: airBase }, { ut: 'helikopter', b: airBase });
         }
@@ -2919,15 +2974,6 @@ KON.Engine = (function () {
             }
           }
         }
-      } else if (b.type === 'peternakan') {
-        const def = C.BUILDINGS.peternakan;
-        b.foodAccum = (b.foodAccum || 0) + (def.foodPerSec + (b.level - 1) * 0.8) * dt;
-        if (b.foodAccum >= 1) {
-          const add = Math.floor(b.foodAccum);
-          b.foodAccum -= add;
-          const res = S.getFactionRes(b.owner);
-          res.food = (res.food || 0) + add;
-        }
       } else if (b.type === 'rumah_sakit') {
         const def = C.BUILDINGS.rumah_sakit;
         const healRate = def.healRate + (b.level - 1) * 5;
@@ -2996,6 +3042,7 @@ KON.Engine = (function () {
     }
 
     const activeBuilders = {};
+    const activeFarmers = {};
     for (let i = 0; i < S.data.units.length; i++) {
       const u = S.data.units[i];
       if (u.hp <= 0 || u.inTransport || u.inHospital || u.inPalace) continue;
@@ -3228,6 +3275,33 @@ KON.Engine = (function () {
         continue;
       }
 
+      // Land worker farming Sawah or Peternakan (only produces food when actively tended!)
+      if (u.type === 'pekerja' && u.task === 'farm' && u.farmBuildingId) {
+        const fb = S.data.buildings.find(x => x.id === u.farmBuildingId && x.hp > 0 && !x.underConstruction && (x.type === 'sawah' || x.type === 'peternakan'));
+        if (!fb) {
+          u.farmBuildingId = null;
+          u._farmingActive = false;
+          u.task = 'idle';
+        } else {
+          const fd = Math.hypot(fb.x - u.x, fb.z - u.z);
+          const reach = (fb.footprint || 2) * 1.15 + 1.8;
+          if (fd > reach) {
+            u._farmingActive = false;
+            moveTowards(u, fb.x, fb.z, dt);
+          } else {
+            u._farmingActive = true;
+            u.rotY = Math.atan2(fb.x - u.x, fb.z - u.z);
+            activeFarmers[fb.id] = (activeFarmers[fb.id] || 0) + 1;
+            u._farmFxTimer = (u._farmFxTimer || 0) + dt;
+            if (u._farmFxTimer >= 1.15) {
+              u._farmFxTimer = 0;
+              if (u.owner === pid) FX.spawnCombatEffect('dust', { x: fb.x + (Math.random() - 0.5) * 1.4, y: fb.y + 0.28, z: fb.z + (Math.random() - 0.5) * 1.4 });
+            }
+          }
+        }
+        continue;
+      }
+
       if (u.type === 'pekerja' && u.task === 'hunt') {
         const animal = S.data.animals ? S.data.animals.find(a => a.id === u.huntAnimalId && a.alive) : null;
         if (!animal) {
@@ -3437,16 +3511,43 @@ KON.Engine = (function () {
           if (KON.Audio) KON.Audio.play('build');
           if (onToast) onToast(C.BUILDINGS[b.type].name + ' selesai dibangun!');
         }
-        // Release workers that were building this structure
+        // Release workers that were building this structure; auto-farm Sawah & Peternakan!
+        const isFarmSite = (b.type === 'sawah' || b.type === 'peternakan');
+        let autoFarmAssigned = 0;
+        const farmCap = (C.BUILDINGS[b.type] && C.BUILDINGS[b.type].maxWorkers) || 3;
         for (let wi = 0; wi < S.data.units.length; wi++) {
           const wu = S.data.units[wi];
           if (wu.buildTargetId === b.id) {
             wu.buildTargetId = null;
             wu._buildingActive = false;
-            if (wu.task === 'build') wu.task = 'idle';
+            if (wu.task === 'build') {
+              if (isFarmSite && autoFarmAssigned < farmCap) {
+                wu.task = 'farm';
+                wu.farmBuildingId = b.id;
+                autoFarmAssigned++;
+              } else {
+                wu.task = 'idle';
+              }
+            }
           }
         }
         if (onUiSync) onUiSync();
+      }
+    }
+
+    // Worker-driven food production for BOTH Sawah & Peternakan (0 workers = 0 food!)
+    for (let bi = 0; bi < S.data.buildings.length; bi++) {
+      const b = S.data.buildings[bi];
+      if (b.underConstruction || b.hp <= 0 || (b.type !== 'sawah' && b.type !== 'peternakan')) continue;
+      const wCnt = activeFarmers[b.id] || 0;
+      if (wCnt <= 0) continue;
+      const def = C.BUILDINGS[b.type];
+      b.foodAccum = (b.foodAccum || 0) + (def.foodPerSec + (b.level - 1) * 0.8) * wCnt * dt;
+      if (b.foodAccum >= 1) {
+        const add = Math.floor(b.foodAccum);
+        b.foodAccum -= add;
+        const res = S.getFactionRes(b.owner);
+        res.food = (res.food || 0) + add;
       }
     }
 
@@ -3802,6 +3903,7 @@ KON.Engine = (function () {
         else if (u.animPhase === 'strike') { wp.rotation.x = 0.68; wp.rotation.y = 0.45; }
         else if (u.animPhase === 'recover') { wp.rotation.x = 0.15; wp.rotation.y = 0.08; }
         else if (u.task === 'gather' && u.gatherTimer > 0 && u.type === 'pekerja') wp.rotation.x = Math.sin(nowSec * 9) * 0.55;
+        else if (u.task === 'farm' && u._farmingActive && u.type === 'pekerja') wp.rotation.x = Math.sin(nowSec * 8.5) * 0.58;
         else if (u.task === 'build' && u._buildingActive && u.type === 'pekerja') wp.rotation.x = Math.sin(nowSec * 12) * 0.68;
         else { wp.rotation.x *= 0.85; wp.rotation.y *= 0.85; }
       }
@@ -3953,7 +4055,7 @@ KON.Engine = (function () {
           flags.air = true;
           if (su.type === 'helikopter') hasHeli = true;
           else hasPlane = true;
-        } else if ((su.type === 'pelontar' && sTier >= 5) || su.isRocket) {
+        } else if (((su.type === 'pelontar' || su.type === 'tank_ringan' || su.type === 'tank_berat') && sTier >= 5) || su.isRocket) {
           flags.tank = true;
           if (moving) flags.tankMoving = true;
         }

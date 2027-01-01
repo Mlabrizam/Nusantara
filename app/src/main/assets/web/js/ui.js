@@ -63,6 +63,8 @@ KON.UI = (function () {
     kapal_angkut: '<svg class="act-icon" viewBox="0 0 24 24"><path d="M2 14.6l2.5 3.8h15l2.5-3.8H2z" fill="currentColor" opacity="0.92"/><rect x="6" y="10.2" width="12" height="3.6" rx="1" stroke="currentColor" stroke-width="1.6" fill="none"/><circle cx="8.8" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="15.2" cy="12" r="1" fill="currentColor"/><path d="M3 20.6c2 .8 4-.8 6 0s4-.8 6 0 4-.8 6 0" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>',
     // Bridge arching over river
     jembatan: '<svg class="act-icon" viewBox="0 0 24 24"><path d="M2 11h20M4 11v6M9 11v6M15 11v6M20 11v6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M2 15c2.5-2.6 5.5-2.6 8 0s5.5-2.6 8 0 3.2-1.8 4-1.2" stroke="currentColor" stroke-width="1.4" fill="none" opacity="0.7"/><path d="M2 19c2 .8 4-.8 6 0s4-.8 6 0 4-.8 6 0" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>',
+    // Rice Paddy Field / Sawah
+    sawah: '<svg class="act-icon" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" stroke="currentColor" stroke-width="1.7" fill="currentColor" fill-opacity="0.16"/><path d="M12 5v14M3 12h18" stroke="currentColor" stroke-width="1.5"/><path d="M6 9.5l1.5-2M9 9.5l1.5-2M14.5 9.5L16 7.5M17.5 9.5L19 7.5M6 16.5l1.5-2M14.5 16.5L16 14.5" stroke="#8CE878" stroke-width="1.5" stroke-linecap="round"/></svg>',
     // Livestock Ranch / Peternakan
     peternakan: '<svg class="act-icon" viewBox="0 0 24 24"><path d="M3 10.5L9.5 5l6.5 5.5V19H3v-8.5z" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linejoin="round"/><path d="M15 14h6v5h-6M18 14v5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="18.2" cy="11.2" r="1.5" fill="currentColor"/></svg>',
     // Supermarket / Pasar Konversi SDA
@@ -92,6 +94,9 @@ KON.UI = (function () {
     helikopter: '<svg class="act-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M12 6v3"/><ellipse cx="10.5" cy="13" rx="5.5" ry="3.4" fill="currentColor" fill-opacity="0.72"/><path d="M16 12.5h5v-3M6.5 18.5h8.5M8 16.2v2.3M13.5 16.2v2.3"/></svg>',
     roket_balistik: '<svg class="act-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2.2l3.8 6.8v9.5l2.2 2.5h-12l2.2-2.5V9L12 2.2z" fill="currentColor" fill-opacity="0.82"/><path d="M10.5 10h3" stroke="#FFE066" stroke-width="1.8"/></svg>',
     roket_anti: '<svg class="act-icon" viewBox="0 0 24 24"><rect x="3" y="15" width="16" height="4" rx="1.2" fill="currentColor"/><circle cx="6.5" cy="19.5" r="1.8" fill="currentColor"/><circle cx="14.5" cy="19.5" r="1.8" fill="currentColor"/><path d="M5.5 14l4.5-6.5M9.5 14l4.5-6.5M13.5 14l4.5-6.5" stroke="#FFE066" stroke-width="2.1" stroke-linecap="round"/></svg>',
+    // 3 Tank models (light / heavy)
+    tank_ringan: '<svg class="act-icon" viewBox="0 0 24 24"><rect x="4" y="14.5" width="15" height="4.2" rx="2.1" stroke="currentColor" stroke-width="1.6" fill="currentColor" fill-opacity="0.28"/><path d="M7 14.5l1.8-4h5l1.8 4H7z" fill="currentColor"/><path d="M14 11.4h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M8.5 10.5V7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
+    tank_berat: '<svg class="act-icon" viewBox="0 0 24 24"><rect x="2" y="13.5" width="20" height="6" rx="2.8" stroke="currentColor" stroke-width="1.9" fill="currentColor" fill-opacity="0.34"/><path d="M5 13.5l1.8-5.5h8.4l1.8 5.5H5z" fill="currentColor"/><path d="M15 9.6h7M15 12h7" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
     // Palace worker shelter in/out icons
     shelter_in: '<svg class="act-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-6 8 6v9H4v-9z" fill="currentColor" fill-opacity="0.18"/><path d="M12 17v-6M9 14l3 3 3-3"/></svg>',
     shelter_out: '<svg class="act-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-6 8 6v9H4v-9z" fill="currentColor" fill-opacity="0.18"/><path d="M12 11v6M9 14l3-3 3 3"/></svg>'
@@ -104,6 +109,8 @@ KON.UI = (function () {
     if (unitType === 'tombak') return wt >= 4 ? 'rifle' : 'tombak';
     if (unitType === 'kavaleri') return wt >= 5 ? 'motor' : 'kavaleri';
     if (unitType === 'pelontar') return wt >= 5 ? 'tank' : wt >= 4 ? 'cannon' : 'pelontar';
+    if (unitType === 'tank_ringan') return 'tank_ringan';
+    if (unitType === 'tank_berat') return 'tank_berat';
     return (C.UNITS[unitType] && C.UNITS[unitType].icon) || unitType;
   }
 
@@ -624,7 +631,7 @@ KON.UI = (function () {
                               ? `Roket Area ${ent.attack}`
                               : (ent.type === 'pemanah' && (ent.tier || ownerWT) >= 5)
                                 ? `Roket Area ${ent.attack} · Zirah ${armorPct}%`
-                                : ent.type === 'pelontar'
+                                : (ent.type === 'pelontar' || ent.type === 'tank_ringan' || ent.type === 'tank_berat')
                                   ? `Area ${ent.attack} · Zirah ${armorPct}%`
                                   : `ATK ${ent.attack} · Zirah ${armorPct}%`)
             : (isBuildingSite
@@ -634,15 +641,22 @@ KON.UI = (function () {
               : isMine && ent.type === 'barak'
                 ? 'Ketuk peta untuk bendera pasukan'
                 : isMine && ent.type === 'pabrik_tank'
-                  ? 'Produksi Pelontar / Meriam / Tank'
+                  ? '3 Jenis Tank · Ketuk peta untuk bendera'
                   : isMine && ent.type === 'pangkalan_udara'
-                    ? '3 Model Armada Udara'
+                    ? '3 Model Udara · Ketuk peta untuk bendera'
                     : isMine && ent.type === 'silo_roket'
-                      ? '3 Model Peluncur Roket'
+                      ? '3 Model Roket · Ketuk peta untuk bendera'
                       : isMine && ent.type === 'dermaga'
                         ? 'Armada sungai & laut'
-                        : ent.type === 'peternakan'
-                          ? `+${(C.BUILDINGS.peternakan.foodPerSec + (ent.level - 1) * 0.8).toFixed(1)} Pangan/dtk`
+                        : (ent.type === 'peternakan' || ent.type === 'sawah')
+                          ? (() => {
+                            const fDef = C.BUILDINGS[ent.type];
+                            const wCnt = S.data.units.filter(u => u.hp > 0 && u.type === 'pekerja' && u.farmBuildingId === ent.id && u.task === 'farm').length;
+                            const rate = (fDef.foodPerSec + (ent.level - 1) * 0.8) * wCnt;
+                            return wCnt > 0
+                              ? `Pekerja ${wCnt}/${fDef.maxWorkers || 3} · +${rate.toFixed(1)} Pangan/dtk`
+                              : 'Butuh pekerja — pilih pekerja & ketuk!';
+                          })()
                           : ent.type === 'supermarket'
                             ? 'Pilih jumlah & tukar SDA'
                             : ent.type === 'rumah_sakit'
@@ -780,7 +794,7 @@ KON.UI = (function () {
           (ent.type === 'barak' || ent.type === 'pabrik_tank' || ent.type === 'pangkalan_udara' || ent.type === 'silo_roket' || ent.type === 'dermaga')) {
           const TRAIN_MAP = {
             barak: ['tombak', 'pemanah', 'kavaleri'],
-            pabrik_tank: ['pelontar'],
+            pabrik_tank: ['tank_ringan', 'pelontar', 'tank_berat'],
             pangkalan_udara: ['pesawat', 'pesawat_tempur', 'helikopter'],
             silo_roket: ['roket', 'roket_balistik', 'roket_anti'],
             dermaga: ['perahu_ikan', 'kapal_perang', 'kapal_angkut']
@@ -1123,6 +1137,7 @@ KON.UI = (function () {
 
   function closePopup() {
     activeTab = null;
+    document.body.classList.remove('popup-open');
     const popup = document.getElementById('dock-popup');
     if (popup) popup.classList.add('hidden');
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
@@ -1133,6 +1148,7 @@ KON.UI = (function () {
     const title = document.getElementById('dock-popup-title');
     if (activeTab === tab) { closePopup(); return; }
     activeTab = tab;
+    document.body.classList.add('popup-open');
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
     if (title) title.textContent = tab === 'train' ? 'Armada' : 'Perintah';
     if (popup) popup.classList.remove('hidden');
