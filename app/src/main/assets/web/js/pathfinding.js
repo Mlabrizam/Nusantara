@@ -18,7 +18,7 @@ KON.Path = (function () {
     if (!t) return false;
 
     if (u.isWater) {
-      return t.terrain === 'water' || t.terrain === 'bridge';
+      return t.terrain === 'water' || t.terrain === 'bridge' || t.terrain === 'swamp';
     }
 
     if (t.terrain === 'water') return false;
@@ -29,7 +29,8 @@ KON.Path = (function () {
     if (t.occupiedBy) {
       const b = S.data.buildings.find(x => x.id === t.occupiedBy && x.hp > 0);
       if (b) {
-        // Own or allied Candi Bentar gate IS passable!
+        // Own or allied Candi Bentar gate & built bridge ARE passable!
+        if (b.type === 'jembatan') return true;
         if (b.type === 'gerbang' && (b.owner === u.owner || S.isAllied(b.owner, u.owner))) {
           return true;
         }
@@ -82,13 +83,13 @@ KON.Path = (function () {
     const goalIdx = ez * N + ex;
     gScore[startIdx] = 0;
 
-    // Simple binary-like flat open list (fast for maxNodes ~ 420 on 54x54)
+    // Lightweight open list tuned for 72x72 mobile RTS
     const open = [{ idx: startIdx, f: Math.hypot(ex - sx, ez - sz) }];
     inOpen[startIdx] = 1;
 
     let closestIdx = startIdx;
     let closestH = Math.hypot(ex - sx, ez - sz);
-    const limit = maxNodes || 480;
+    const limit = maxNodes || 540;
     let visited = 0;
 
     while (open.length > 0 && visited < limit) {
@@ -130,7 +131,9 @@ KON.Path = (function () {
           }
         }
 
-        const tentativeG = gScore[ci] + DIRS[d][2];
+        const stepTile = S.getTile(nx, nz);
+        const swampPen = (!u.isWater && stepTile && stepTile.terrain === 'swamp') ? 1.85 : 1.0;
+        const tentativeG = gScore[ci] + DIRS[d][2] * swampPen;
         if (tentativeG < gScore[ni]) {
           cameFrom[ni] = ci;
           gScore[ni] = tentativeG;

@@ -376,6 +376,9 @@ KON.FX = (function () {
       spawnParticles({ x: s.x, y: 0.6, z: s.z }, 22, 0xFFE17D, 3.5, 3.5, 1.0);
       triggerFlash(s, 0xFFE07D, 5.2);
       addShake(0.16);
+    } else if (type === 'heal') {
+      spawnRing(s, 0x5CE08B, 2.2, 0.52);
+      spawnParticles({ x: s.x, y: s.y + 0.4, z: s.z }, KON.LOW_GFX ? 4 : 7, 0x7EF2A6, 1.6, 1.2, 0.85);
     }
   }
 

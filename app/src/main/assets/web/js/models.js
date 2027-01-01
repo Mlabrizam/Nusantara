@@ -51,10 +51,21 @@ KON.Models = (function () {
     energyShield: new THREE.MeshStandardMaterial({ color: 0x4A9BB8, emissive: 0x1B6D94, emissiveIntensity: 0.45, roughness: 0.2, metalness: 0.7, flatShading: true }),
     plasmaCyan: new THREE.MeshStandardMaterial({ color: 0x8EF2FF, emissive: 0x26C4E8, emissiveIntensity: 0.85, roughness: 0.15, flatShading: true }),
     rocketRed: new THREE.MeshStandardMaterial({ color: 0xD94538, roughness: 0.42, metalness: 0.28, flatShading: true }),
-    jetGlow: new THREE.MeshBasicMaterial({ color: 0x7BEBFF })
+    jetGlow: new THREE.MeshBasicMaterial({ color: 0x7BEBFF }),
+    medWhite: new THREE.MeshStandardMaterial({ color: 0xEEF2F5, roughness: 0.55, metalness: 0.08, flatShading: true }),
+    medRed: new THREE.MeshStandardMaterial({ color: 0xD93025, roughness: 0.45, metalness: 0.1, emissive: 0x3D0A07, emissiveIntensity: 0.25, flatShading: true }),
+    marketAmber: new THREE.MeshStandardMaterial({ color: 0xE5A93B, roughness: 0.62, metalness: 0.12, flatShading: true }),
+    marketTeal: new THREE.MeshStandardMaterial({ color: 0x2D8E7E, roughness: 0.55, metalness: 0.12, flatShading: true }),
+    deerHide: new THREE.MeshStandardMaterial({ color: 0xA66E3E, roughness: 0.82, flatShading: true }),
+    bullHide: new THREE.MeshStandardMaterial({ color: 0x3C3028, roughness: 0.86, flatShading: true }),
+    cowWhite: new THREE.MeshStandardMaterial({ color: 0xEBE5D8, roughness: 0.82, flatShading: true }),
+    hornBone: new THREE.MeshStandardMaterial({ color: 0xE2D7BD, roughness: 0.7, flatShading: true }),
+    quantumWhite: new THREE.MeshStandardMaterial({ color: 0xF1F7FB, emissive: 0x2FA3C8, emissiveIntensity: 0.34, roughness: 0.18, metalness: 0.62, flatShading: true }),
+    plasmaLime: new THREE.MeshStandardMaterial({ color: 0x8BFFB0, emissive: 0x1ED67E, emissiveIntensity: 0.9, roughness: 0.14, flatShading: true })
   };
 
   function getWallMaterial(tier) {
+    if (tier >= 7) return mats.quantumWhite;
     if (tier >= 6) return mats.energyShield;
     if (tier === 5) return mats.darkSteel;
     if (tier === 4) return mats.concrete;
@@ -78,6 +89,7 @@ KON.Models = (function () {
   }
 
   function getWeaponMaterial(tier) {
+    if (tier >= 7) return mats.plasmaLime;
     if (tier >= 6) return mats.plasmaCyan;
     if (tier >= 4) return mats.darkSteel;
     if (tier === 3) return mats.pamor;
@@ -202,57 +214,91 @@ KON.Models = (function () {
     return grp;
   }
 
+  function getRoofMaterial(tier) {
+    if (tier >= 6) return mats.energyShield;
+    if (tier === 5) return mats.darkSteel;
+    if (tier === 4) return mats.concrete;
+    if (tier === 3) return mats.terracotta;
+    if (tier === 2) return mats.terracottaBright;
+    return mats.teakDark;
+  }
+
+  function getBodyMaterial(tier) {
+    if (tier >= 6) return mats.medWhite;
+    if (tier === 5) return mats.glassBlue;
+    if (tier === 4) return mats.concrete;
+    if (tier === 3) return mats.andesite;
+    if (tier === 2) return mats.terracotta;
+    return mats.teakLight;
+  }
+
   function createBuildingMesh(type, owner, tier) {
     const grp = new THREE.Group();
-    const isPlayer = owner === KON.State.data.playerFactionId;
+    const lv = Math.max(1, tier || 1);
     const kMats = getKingdomMats(owner);
-    const wallMat = isPlayer ? getWallMaterial(tier || 1) : mats.andesiteDark;
+    const wallMat = getWallMaterial(lv);
+    const bodyMat = getBodyMaterial(lv);
+    const roofMat = getRoofMaterial(lv);
+    const accentMat = lv >= 6 ? mats.plasmaCyan : lv >= 5 ? mats.glassBlue : lv >= 3 ? mats.goldBright : mats.gold;
     const bannerMat = kMats.banner;
     const torches = [];
 
     if (type === 'pendopo') {
-      const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.45, 3.4), tier >= 3 ? mats.andesite : mats.terracotta);
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.45, 3.4), lv >= 4 ? mats.concrete : lv >= 3 ? mats.andesite : mats.terracotta);
       plinth.position.y = 0.225;
       plinth.castShadow = true;
       plinth.receiveShadow = true;
       grp.add(plinth);
 
-      const step = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.22, 0.65), mats.andesite);
+      const step = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.22, 0.65), lv >= 5 ? mats.darkSteel : mats.andesite);
       step.position.set(0, 0.11, 1.85);
       grp.add(step);
 
       [-1.2, 1.2].forEach(px => {
         [-1.2, 1.2].forEach(pz => {
-          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 1.5, 6), mats.teakDark);
-          col.position.set(px, 1.2, pz);
+          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 1.5 + (lv >= 4 ? 0.35 : 0), 6), lv >= 4 ? mats.medWhite : mats.teakDark);
+          col.position.set(px, 1.2 + (lv >= 4 ? 0.18 : 0), pz);
           col.castShadow = true;
           grp.add(col);
         });
       });
 
-      const core = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.25, 1.9), tier >= 2 ? mats.terracotta : mats.teakLight);
-      core.position.y = 1.07;
+      const coreH = 1.25 + (lv >= 5 ? 0.9 : lv >= 4 ? 0.45 : 0);
+      const core = new THREE.Mesh(new THREE.BoxGeometry(1.9, coreH, 1.9), bodyMat);
+      core.position.y = 0.45 + coreH * 0.5;
       core.castShadow = true;
       grp.add(core);
 
-      const roof1 = new THREE.Mesh(new THREE.ConeGeometry(2.75, 1.05, 4), mats.terracottaBright);
-      roof1.rotation.y = Math.PI / 4;
-      roof1.position.y = 2.15;
-      roof1.castShadow = true;
-      grp.add(roof1);
+      if (lv >= 5) {
+        // Modern / Futuristic sky-tower palace top
+        const capDeck = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.22, 2.65), roofMat);
+        capDeck.position.y = 0.55 + coreH;
+        const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.62, 1.55, 6), lv >= 6 ? mats.energyShield : mats.darkSteel);
+        spire.position.y = 1.35 + coreH;
+        const dome = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), accentMat);
+        dome.position.y = 2.4 + coreH;
+        dome.name = 'finial';
+        grp.add(capDeck, spire, dome);
+      } else {
+        const roof1 = new THREE.Mesh(new THREE.ConeGeometry(2.75, 1.05, 4), roofMat);
+        roof1.rotation.y = Math.PI / 4;
+        roof1.position.y = 0.9 + coreH;
+        roof1.castShadow = true;
+        grp.add(roof1);
 
-      const roof2 = new THREE.Mesh(new THREE.ConeGeometry(1.55, 1.15, 4), mats.terracotta);
-      roof2.rotation.y = Math.PI / 4;
-      roof2.position.y = 3.05;
-      roof2.castShadow = true;
-      grp.add(roof2);
+        const roof2 = new THREE.Mesh(new THREE.ConeGeometry(1.55, 1.15, 4), lv >= 4 ? mats.concrete : mats.terracotta);
+        roof2.rotation.y = Math.PI / 4;
+        roof2.position.y = 1.8 + coreH;
+        roof2.castShadow = true;
+        grp.add(roof2);
 
-      const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), mats.goldBright);
-      finial.position.y = 3.85;
-      finial.name = 'finial';
-      grp.add(finial);
+        const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), accentMat);
+        finial.position.y = 2.6 + coreH;
+        finial.name = 'finial';
+        grp.add(finial);
+      }
 
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 2.8, 5), mats.teakDark);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 2.8, 5), lv >= 5 ? mats.darkSteel : mats.teakDark);
       pole.position.set(-1.55, 1.6, 1.55);
       const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.65, 0.95), bannerMat);
       flag.position.set(-1.22, 2.45, 1.55);
@@ -262,9 +308,9 @@ KON.Models = (function () {
       const auraGeo = new THREE.RingGeometry(2.05, 2.38, 28);
       auraGeo.rotateX(-Math.PI / 2);
       const auraMat = new THREE.MeshBasicMaterial({
-        color: P.goldBright,
+        color: lv >= 6 ? 0x62E6FF : P.goldBright,
         transparent: true,
-        opacity: tier >= 3 ? 0.52 : tier >= 2 ? 0.30 : 0.08,
+        opacity: lv >= 3 ? 0.50 : lv >= 2 ? 0.28 : 0.08,
         side: THREE.DoubleSide,
         depthWrite: false
       });
@@ -278,53 +324,75 @@ KON.Models = (function () {
       grp.add(t1, t2);
       torches.push(t1, t2);
 
-      const scaleBoost = tier === 3 ? 1.12 : tier === 2 ? 1.06 : 1.0;
+      const scaleBoost = Math.min(1.18, 1.0 + (lv - 1) * 0.035);
       grp.scale.set(scaleBoost, scaleBoost, scaleBoost);
-      grp.userData.hpBar = createHpBar(2.4, 4.4);
+      grp.userData.hpBar = createHpBar(2.4, 4.6 + (lv >= 5 ? 0.9 : 0));
       grp.add(grp.userData.hpBar);
     } else if (type === 'bale') {
-      const base = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.25, 1.48), tier >= 3 ? mats.andesite : mats.terracotta);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.25, 1.5), lv >= 4 ? mats.concrete : lv >= 3 ? mats.andesite : mats.terracotta);
       base.position.y = 0.125;
       base.receiveShadow = true;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.85, 1.22), isPlayer ? mats.teakLight : mats.teakDark);
-      body.position.y = 0.68;
+      const bodyH = 0.85 + (lv >= 5 ? 0.55 : lv >= 4 ? 0.25 : 0);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.26, bodyH, 1.26), bodyMat);
+      body.position.y = 0.25 + bodyH * 0.5;
       body.castShadow = true;
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(1.28, 0.9, 4), isPlayer ? mats.terracottaBright : mats.andesiteDark);
-      roof.rotation.y = Math.PI / 4;
-      roof.position.y = 1.5;
-      roof.castShadow = true;
-      const trim = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), mats.goldBright);
-      trim.position.y = 2.0;
-      trim.visible = tier >= 2;
-      grp.add(base, body, roof, trim);
+      grp.add(base, body);
+
+      if (lv >= 5) {
+        const flatRoof = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.18, 1.38), roofMat);
+        flatRoof.position.y = 0.34 + bodyH;
+        const win = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.32, 1.30), accentMat);
+        win.position.y = 0.32 + bodyH * 0.6;
+        grp.add(flatRoof, win);
+      } else {
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(1.28, 0.9, 4), roofMat);
+        roof.rotation.y = Math.PI / 4;
+        roof.position.y = 0.65 + bodyH;
+        roof.castShadow = true;
+        grp.add(roof);
+      }
+      const trim = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), accentMat);
+      trim.position.y = (lv >= 5 ? 0.55 : 1.15) + bodyH;
+      trim.visible = lv >= 2;
+      grp.add(trim);
 
       const t = createTorch(0.68, 0.2, 0.68);
       grp.add(t);
       torches.push(t);
 
-      const sb = tier === 3 ? 1.1 : tier === 2 ? 1.05 : 1.0;
+      const sb = Math.min(1.16, 1.0 + (lv - 1) * 0.03);
       grp.scale.set(sb, sb, sb);
-      grp.userData.hpBar = createHpBar(1.3, 2.35);
+      grp.userData.hpBar = createHpBar(1.3, 2.35 + (lv >= 5 ? 0.5 : 0));
       grp.add(grp.userData.hpBar);
     } else if (type === 'barak') {
-      const base = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.28, 2.7), mats.andesite);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.28, 2.7), lv >= 4 ? mats.concrete : mats.andesite);
       base.position.y = 0.14;
       base.receiveShadow = true;
-      const hall = new THREE.Mesh(new THREE.BoxGeometry(2.75, 1.18, 2.1), mats.terracotta);
-      hall.position.y = 0.86;
+      const hall = new THREE.Mesh(new THREE.BoxGeometry(2.75, 1.18 + (lv >= 5 ? 0.35 : 0), 2.1), lv >= 5 ? mats.darkSteel : lv >= 4 ? mats.olive : bodyMat);
+      hall.position.y = 0.28 + (1.18 + (lv >= 5 ? 0.35 : 0)) * 0.5;
       hall.castShadow = true;
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(2.45, 1.1, 4), mats.teakDark);
-      roof.rotation.y = Math.PI / 4;
-      roof.scale.set(1.12, 1, 0.9);
-      roof.position.y = 1.98;
-      roof.castShadow = true;
-      const ridge = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.14, 0.16), mats.goldBright);
-      ridge.position.y = 2.48;
+      grp.add(base, hall);
+      if (lv >= 5) {
+        const hangar = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.22, 2.3), lv >= 6 ? mats.energyShield : mats.darkSteel);
+        hangar.position.y = 1.9;
+        const door = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.05, 0.12), accentMat);
+        door.position.set(0, 0.8, 1.06);
+        grp.add(hangar, door);
+      } else {
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(2.45, 1.1, 4), roofMat);
+        roof.rotation.y = Math.PI / 4;
+        roof.scale.set(1.12, 1, 0.9);
+        roof.position.y = 1.98;
+        roof.castShadow = true;
+        grp.add(roof);
+      }
+      const ridge = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.14, 0.16), accentMat);
+      ridge.position.y = lv >= 5 ? 2.12 : 2.48;
       const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.85), bannerMat);
       flag.position.set(1.42, 1.8, 1.12);
-      const fpole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 2.2, 5), mats.teakDark);
+      const fpole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 2.2, 5), lv >= 5 ? mats.darkSteel : mats.teakDark);
       fpole.position.set(1.15, 1.1, 1.12);
-      grp.add(base, hall, roof, ridge, fpole, flag);
+      grp.add(ridge, fpole, flag);
 
       const t = createTorch(-1.35, 0.25, 1.15);
       grp.add(t);
@@ -333,34 +401,30 @@ KON.Models = (function () {
       grp.userData.hpBar = createHpBar(2.2, 3.0);
       grp.add(grp.userData.hpBar);
     } else if (type === 'dermaga') {
-      // Wooden Nusantara river dock / Pelabuhan with timber stilts, pavilion, rope & mooring bollard
-      const platform = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.22, 1.88), mats.teakLight);
+      const platform = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.22, 1.88), lv >= 5 ? mats.darkSteel : lv >= 3 ? mats.andesite : mats.teakLight);
       platform.position.y = 0.20;
       platform.castShadow = true;
       platform.receiveShadow = true;
       grp.add(platform);
 
-      // Extended pier planks jutting slightly west toward river
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.16, 1.15), mats.teak);
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.16, 1.15), lv >= 5 ? mats.concrete : mats.teak);
       pier.position.set(-1.35, 0.14, 0);
       pier.castShadow = true;
       grp.add(pier);
 
-      // Stilts
       [[-0.75, -0.75], [0.75, -0.75], [-0.75, 0.75], [0.75, 0.75], [-1.78, -0.45], [-1.78, 0.45]].forEach(([sx, sz]) => {
-        const stilt = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.85, 5), mats.teakDark);
+        const stilt = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.85, 5), lv >= 5 ? mats.darkSteel : mats.teakDark);
         stilt.position.set(sx, 0.18, sz);
         grp.add(stilt);
       });
 
-      // Small carved gatehouse shed
-      const shedRoof = new THREE.Mesh(new THREE.ConeGeometry(1.22, 0.78, 4), mats.terracottaBright);
+      const shedRoof = new THREE.Mesh(new THREE.ConeGeometry(1.22, 0.78, 4), roofMat);
       shedRoof.rotation.y = Math.PI / 4;
       shedRoof.position.set(0.2, 1.55, 0);
       shedRoof.castShadow = true;
       grp.add(shedRoof);
 
-      const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.42, 6), mats.gold);
+      const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.42, 6), accentMat);
       bollard.position.set(-1.75, 0.36, 0);
       const crate = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.35, 0.42), mats.rope);
       crate.position.set(0.42, 0.48, 0.45);
@@ -372,18 +436,144 @@ KON.Models = (function () {
 
       grp.userData.hpBar = createHpBar(1.6, 2.35);
       grp.add(grp.userData.hpBar);
+    } else if (type === 'jembatan') {
+      // Buildable single-tile bridge across river water or shallow swamp
+      const deckMat = lv >= 5 ? mats.darkSteel : lv >= 3 ? mats.andesite : mats.teakLight;
+      const railMat = lv >= 5 ? accentMat : lv >= 3 ? mats.andesiteDark : mats.teakDark;
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(2.06, 0.24, 2.06), deckMat);
+      deck.position.y = 0.24;
+      deck.receiveShadow = true;
+      grp.add(deck);
+      [-0.86, 0.86].forEach(rPos => {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.12, 0.12), railMat);
+        rail.position.set(0, 0.68, rPos);
+        const post1 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.72, 0.16), railMat);
+        post1.position.set(-0.82, 0.34, rPos);
+        const post2 = post1.clone(); post2.position.x = 0.82;
+        grp.add(rail, post1, post2);
+      });
+      grp.userData.hpBar = createHpBar(1.4, 1.25);
+      grp.add(grp.userData.hpBar);
+    } else if (type === 'peternakan') {
+      // Livestock Ranch (Kandang Ternak) generating steady Food
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.12, 3.6), mats.straw);
+      pad.position.y = 0.06;
+      pad.receiveShadow = true;
+      grp.add(pad);
+
+      // Wooden or steel paddock fence around perimeter
+      const fMat = lv >= 5 ? mats.darkSteel : mats.teak;
+      [[-1.72, 0, 0.12, 3.5], [1.72, 0, 0.12, 3.5], [0, -1.72, 3.5, 0.12], [0, 1.72, 3.5, 0.12]].forEach(([fx, fz, sx, sz]) => {
+        const fence = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.42, sz), fMat);
+        fence.position.set(fx, 0.28, fz);
+        grp.add(fence);
+      });
+
+      // Small barn shed in corner
+      const barn = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.92, 1.35), lv >= 4 ? mats.medWhite : mats.terracotta);
+      barn.position.set(-0.78, 0.56, -0.78);
+      barn.castShadow = true;
+      const bRoof = new THREE.Mesh(new THREE.ConeGeometry(1.38, 0.76, 4), roofMat);
+      bRoof.rotation.y = Math.PI / 4;
+      bRoof.position.set(-0.78, 1.38, -0.78);
+      grp.add(barn, bRoof);
+
+      // Two cute low-poly cows/goats inside the paddock
+      [[0.65, 0.55, mats.cowWhite], [-0.45, 0.85, mats.deerHide]].forEach(([cx, cz, cm], i) => {
+        const cow = new THREE.Group();
+        cow.position.set(cx, 0.12, cz);
+        cow.rotation.y = i === 0 ? 0.6 : -1.1;
+        const cBody = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.66), cm);
+        cBody.position.y = 0.34;
+        const cHead = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.26), cm);
+        cHead.position.set(0, 0.44, 0.42);
+        cow.add(cBody, cHead);
+        grp.add(cow);
+      });
+
+      grp.userData.hpBar = createHpBar(2.0, 2.2);
+      grp.add(grp.userData.hpBar);
+    } else if (type === 'supermarket') {
+      // Nusantara Market / Supermarket to convert resources!
+      const base = new THREE.Mesh(new THREE.BoxGeometry(3.45, 0.26, 3.15), lv >= 4 ? mats.concrete : mats.andesite);
+      base.position.y = 0.13;
+      base.receiveShadow = true;
+      const hall = new THREE.Mesh(new THREE.BoxGeometry(2.85, 1.25 + (lv >= 5 ? 0.4 : 0), 2.35), lv >= 5 ? mats.glassBlue : lv >= 4 ? mats.medWhite : bodyMat);
+      hall.position.y = 0.26 + (1.25 + (lv >= 5 ? 0.4 : 0)) * 0.5;
+      hall.castShadow = true;
+      grp.add(base, hall);
+
+      // Vibrant awning canopy in front
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(2.95, 0.16, 0.85), lv >= 6 ? mats.plasmaCyan : mats.marketAmber);
+      awning.position.set(0, 1.05, 1.48);
+      awning.rotation.x = 0.22;
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.40, 0.18), lv >= 5 ? mats.marketTeal : mats.goldBright);
+      sign.position.set(0, lv >= 5 ? 2.15 : 1.75, 1.18);
+      const roof = new THREE.Mesh(
+        lv >= 5 ? new THREE.BoxGeometry(3.15, 0.24, 2.6) : new THREE.ConeGeometry(2.55, 0.85, 4),
+        lv >= 5 ? mats.marketTeal : roofMat
+      );
+      if (lv < 5) roof.rotation.y = Math.PI / 4;
+      roof.position.y = lv >= 5 ? 1.98 : 1.92;
+      const crate1 = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.38, 0.42), mats.gold);
+      crate1.position.set(-0.95, 0.45, 1.38);
+      const crate2 = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.38, 0.42), mats.marketTeal);
+      crate2.position.set(0.95, 0.45, 1.38);
+      grp.add(awning, sign, roof, crate1, crate2);
+
+      const t = createTorch(1.45, 0.28, 1.35);
+      grp.add(t);
+      torches.push(t);
+      grp.userData.hpBar = createHpBar(2.2, 2.85);
+      grp.add(grp.userData.hpBar);
+    } else if (type === 'rumah_sakit') {
+      // Hospital / Klinik with crisp Red Cross emblem
+      const base = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.28, 3.2), mats.concrete);
+      base.position.y = 0.14;
+      base.receiveShadow = true;
+      const hBody = 1.35 + (lv >= 5 ? 0.65 : lv >= 4 ? 0.35 : 0);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2.95, hBody, 2.45), mats.medWhite);
+      body.position.y = 0.28 + hBody * 0.5;
+      body.castShadow = true;
+      const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(3.12, 0.22, 2.62), lv >= 6 ? mats.plasmaCyan : mats.medRed);
+      roofTrim.position.y = 0.38 + hBody;
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.12, 2.3), lv >= 5 ? mats.darkSteel : mats.medWhite);
+      roof.position.y = 0.52 + hBody;
+      // Bold Red Cross on front wall AND rooftop!
+      const crossFV = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.78, 0.12), mats.medRed);
+      crossFV.position.set(0, 0.35 + hBody * 0.55, 1.24);
+      const crossFH = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.26, 0.12), mats.medRed);
+      crossFH.position.set(0, 0.35 + hBody * 0.55, 1.24);
+      const crossRV = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 1.1), mats.medRed);
+      crossRV.position.set(0, 0.60 + hBody, 0);
+      const crossRH = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.12, 0.32), mats.medRed);
+      crossRH.position.set(0, 0.60 + hBody, 0);
+      grp.add(base, body, roofTrim, roof, crossFV, crossFH, crossRV, crossRH);
+
+      // Gentle healing aura ring around hospital
+      const hRingGeo = new THREE.RingGeometry(2.15, 2.35, 24);
+      hRingGeo.rotateX(-Math.PI / 2);
+      const hRing = new THREE.Mesh(hRingGeo, new THREE.MeshBasicMaterial({ color: 0x5CE08B, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }));
+      hRing.position.y = 0.08;
+      grp.add(hRing);
+
+      const t = createTorch(-1.45, 0.3, 1.3);
+      grp.add(t);
+      torches.push(t);
+      grp.userData.hpBar = createHpBar(2.2, 1.15 + hBody + 0.45);
+      grp.add(grp.userData.hpBar);
     } else if (type === 'menara') {
-      const heightBoost = tier === 3 ? 0.5 : tier === 2 ? 0.25 : 0;
+      const heightBoost = Math.min(1.4, (lv - 1) * 0.25);
       const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.35, 1.55), wallMat);
       plinth.position.y = 0.175;
       const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.72, 2.4 + heightBoost, 4), wallMat);
       shaft.rotation.y = Math.PI / 4;
       shaft.position.y = 1.55 + heightBoost * 0.5;
       shaft.castShadow = true;
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.26, 1.5), mats.teakDark);
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.26, 1.5), lv >= 5 ? mats.darkSteel : mats.teakDark);
       deck.position.y = 2.85 + heightBoost;
       deck.castShadow = true;
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(1.22, 0.88, 4), isPlayer ? mats.terracotta : mats.andesiteDark);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(1.22, 0.88, 4), lv >= 6 ? mats.plasmaCyan : roofMat);
       roof.rotation.y = Math.PI / 4;
       roof.position.y = 3.72 + heightBoost;
       roof.castShadow = true;
@@ -396,15 +586,15 @@ KON.Models = (function () {
       grp.userData.hpBar = createHpBar(1.3, 4.4 + heightBoost);
       grp.add(grp.userData.hpBar);
     } else if (type === 'tembok') {
-      const h = tier === 3 ? 1.55 : tier === 2 ? 1.32 : 1.1;
+      const h = Math.min(2.2, 1.1 + (lv - 1) * 0.22);
       const wall = new THREE.Mesh(new THREE.BoxGeometry(1.94, h, 0.62), wallMat);
       wall.position.y = h * 0.5;
       wall.castShadow = true;
       wall.receiveShadow = true;
       grp.add(wall);
 
-      if (tier >= 2) {
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.18, 0.72), tier === 3 ? mats.goldBright : mats.terracottaBright);
+      if (lv >= 2) {
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.18, 0.72), lv >= 6 ? mats.plasmaCyan : lv >= 3 ? mats.goldBright : mats.terracottaBright);
         cap.position.y = h + 0.08;
         grp.add(cap);
       } else {
@@ -417,7 +607,7 @@ KON.Models = (function () {
       grp.userData.hpBar = createHpBar(1.4, h + 0.65);
       grp.add(grp.userData.hpBar);
     } else if (type === 'gerbang') {
-      const h = tier === 3 ? 2.65 : tier === 2 ? 2.35 : 1.95;
+      const h = Math.min(3.3, 1.95 + (lv - 1) * 0.28);
       const leftTower = new THREE.Mesh(new THREE.BoxGeometry(0.58, h, 0.88), wallMat);
       leftTower.position.set(-0.62, h * 0.5, 0);
       leftTower.castShadow = true;
@@ -425,14 +615,14 @@ KON.Models = (function () {
       rightTower.position.set(0.62, h * 0.5, 0);
       rightTower.castShadow = true;
 
-      const leftCap = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.62, 4), tier === 3 ? mats.andesite : mats.terracottaBright);
+      const leftCap = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.62, 4), roofMat);
       leftCap.rotation.y = Math.PI / 4;
       leftCap.position.set(-0.62, h + 0.3, 0);
-      const rightCap = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.62, 4), tier === 3 ? mats.andesite : mats.terracottaBright);
+      const rightCap = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.62, 4), roofMat);
       rightCap.rotation.y = Math.PI / 4;
       rightCap.position.set(0.62, h + 0.3, 0);
 
-      const archBeam = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.22, 0.32), mats.goldBright);
+      const archBeam = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.22, 0.32), accentMat);
       archBeam.position.set(0, h - 0.18, 0);
 
       grp.add(leftTower, rightTower, leftCap, rightCap, archBeam);
@@ -453,7 +643,7 @@ KON.Models = (function () {
       selGeo,
       new THREE.MeshBasicMaterial({ color: P.goldBright, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
     );
-    selMesh.position.y = 0.1;
+    selMesh.position.y = type === 'jembatan' ? 0.38 : 0.1;
     selMesh.visible = false;
     grp.add(selMesh);
 
@@ -629,9 +819,49 @@ KON.Models = (function () {
       bodyRoot.add(hull, trim, bow, sternCabin, cabinRoof, weaponPivot);
       grp.userData.hpBar = createHpBar(1.8, 3.25);
       grp.add(grp.userData.hpBar);
+    } else if (type === 'kapal_angkut') {
+      isWaterUnit = true;
+      // Wide Nusantara Transport Ferry / Kapal Pengangkut Pasukan
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.42, 3.15), mats.teakLight);
+      hull.position.y = 0.18;
+      hull.castShadow = true;
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.08, 2.75), mats.straw);
+      deck.position.y = 0.41;
+      [-0.72, 0.72].forEach(rx => {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.24, 2.95), kMats.cloth);
+        rail.position.set(rx, 0.50, 0);
+        bodyRoot.add(rail);
+      });
+      const ramp = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.09, 0.65), mats.teakDark);
+      ramp.position.set(0, 0.34, 1.72);
+      ramp.rotation.x = 0.18;
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.58, 0.75), kMats.cloth);
+      cabin.position.set(0, 0.72, -1.05);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.12, 0.85), kMats.trim);
+      roof.position.set(0, 1.06, -1.05);
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 2.1, 5), mats.teakDark);
+      mast.position.set(0, 1.45, -1.05);
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.48), kMats.banner);
+      flag.position.set(0.38, 2.22, -1.05);
+      // Little passenger pips visible on deck as units board!
+      const paxDots = [];
+      for (let pi = 0; pi < 8; pi++) {
+        const px = (pi % 2 === 0 ? -0.32 : 0.32);
+        const pz = -0.35 + Math.floor(pi / 2) * 0.46;
+        const dot = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.42, 0.24), kMats.trim);
+        dot.position.set(px, 0.64, pz);
+        dot.visible = false;
+        bodyRoot.add(dot);
+        paxDots.push(dot);
+      }
+      grp.userData.paxDots = paxDots;
+
+      bodyRoot.add(hull, deck, ramp, cabin, roof, mast, flag);
+      grp.userData.hpBar = createHpBar(1.85, 2.65);
+      grp.add(grp.userData.hpBar);
     } else if (type === 'pesawat') {
       // Modern Twin-Wing Bomber Jet (flies above terrain & walls!)
-      const fuse = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.34, 2.35), weaponTier >= 6 ? mats.darkSteel : mats.olive);
+      const fuse = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.34, 2.35), weaponTier >= 7 ? mats.quantumWhite : weaponTier >= 6 ? mats.darkSteel : mats.olive);
       fuse.position.y = 0.2;
       const nose = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.65, 6), kMats.cloth);
       nose.rotation.x = Math.PI / 2;
@@ -693,7 +923,7 @@ KON.Models = (function () {
     } else if (type === 'pelontar' && weaponTier >= 5) {
       // Modern Battle Tank (replaces cannon/catapult at Lv.5+)
       const treadMat = mats.tireBlack;
-      const hullMat = weaponTier >= 6 ? mats.darkSteel : mats.olive;
+      const hullMat = weaponTier >= 7 ? mats.quantumWhite : weaponTier >= 6 ? mats.darkSteel : mats.olive;
       const treadL = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.42, 2.15), treadMat);
       treadL.position.set(-0.68, 0.21, 0);
       const treadR = treadL.clone(); treadR.position.x = 0.68;
@@ -706,7 +936,7 @@ KON.Models = (function () {
       const hatch = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.22, 0.10, 6), mats.darkSteel);
       hatch.position.set(0, 1.15, -0.08);
       weaponPivot.position.set(0, 0.94, 0.42);
-      const gun = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 1.55, 6), weaponTier >= 6 ? mats.plasmaCyan : mats.darkSteel);
+      const gun = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 1.55, 6), weaponTier >= 7 ? mats.plasmaLime : weaponTier >= 6 ? mats.plasmaCyan : mats.darkSteel);
       gun.rotation.x = Math.PI / 2;
       gun.position.z = 0.72;
       weaponPivot.add(gun);
@@ -796,7 +1026,7 @@ KON.Models = (function () {
       frame.position.set(0, 0.44, 0);
       const tank = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.24, 0.55), kMats.cloth);
       tank.position.set(0, 0.64, 0.15);
-      const headLight = new THREE.Mesh(new THREE.SphereGeometry(0.10, 6, 5), weaponTier >= 6 ? mats.jetGlow : mats.goldBright);
+      const headLight = new THREE.Mesh(new THREE.SphereGeometry(0.10, 6, 5), weaponTier >= 7 ? mats.plasmaLime : weaponTier >= 6 ? mats.jetGlow : mats.goldBright);
       headLight.position.set(0, 0.66, 0.66);
       const handleBar = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.06, 0.06), mats.darkSteel);
       handleBar.position.set(0, 0.78, 0.38);
@@ -804,7 +1034,7 @@ KON.Models = (function () {
       const rider = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.46, 0.24), kMats.cloth);
       rider.position.set(0, 0.90, -0.08);
       rider.rotation.x = 0.35;
-      const helm = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 5), weaponTier >= 6 ? mats.plasmaCyan : mats.olive);
+      const helm = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 5), weaponTier >= 7 ? mats.plasmaLime : weaponTier >= 6 ? mats.plasmaCyan : mats.olive);
       helm.position.set(0, 1.24, 0.04);
       weaponPivot.position.set(0.22, 0.92, 0.12);
       const gun = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 0.62), mats.darkSteel);
@@ -940,7 +1170,39 @@ KON.Models = (function () {
       weaponPivot.position.set(0.28, 0.96, 0.08);
       bodyRoot.add(weaponPivot);
 
-      if (type === 'pekerja') {
+      if (type === 'dokter') {
+        // Combat Medic (Lv.7+): crisp white medical coat, red cross cap & chest, glowing medkit & heal halo
+        const coat = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.27, 0.66, 6), mats.medWhite);
+        coat.position.y = 0.70;
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.20, 0.14, 6), mats.medWhite);
+        cap.position.y = 1.33;
+        const crossCapH = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.045, 0.05), mats.medRed);
+        crossCapH.position.set(0, 1.34, 0.18);
+        const crossCapV = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.15, 0.05), mats.medRed);
+        crossCapV.position.set(0, 1.34, 0.18);
+        const crossChestH = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.05), mats.medRed);
+        crossChestH.position.set(0, 0.80, 0.23);
+        const crossChestV = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.05), mats.medRed);
+        crossChestV.position.set(0, 0.80, 0.23);
+        bodyRoot.add(coat, cap, crossCapH, crossCapV, crossChestH, crossChestV);
+
+        const kit = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.18), mats.medWhite);
+        kit.position.set(0, -0.02, 0.34);
+        const kitH = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.20), mats.medRed);
+        kitH.position.set(0, -0.02, 0.34);
+        const kitV = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 0.20), mats.medRed);
+        kitV.position.set(0, -0.02, 0.34);
+        weaponPivot.add(kit, kitH, kitV);
+
+        const medHalo = new THREE.Mesh(
+          new THREE.RingGeometry(0.75, 0.92, 20),
+          new THREE.MeshBasicMaterial({ color: 0x52F29B, side: THREE.DoubleSide, transparent: true, opacity: 0.42, depthWrite: false })
+        );
+        medHalo.rotation.x = -Math.PI / 2;
+        medHalo.position.y = 0.09;
+        medHalo.name = 'medHalo';
+        grp.add(medHalo);
+      } else if (type === 'pekerja') {
         const hat = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.20, 8), mats.straw);
         hat.position.y = 1.36;
         const ribbon = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.025, 4, 8), kMats.cloth);
@@ -962,19 +1224,19 @@ KON.Models = (function () {
         bundle.name = 'carryBundle';
         bodyRoot.add(bundle);
       } else if ((type === 'tombak' || type === 'pemanah') && weaponTier >= 4) {
-        // Modern Tactical Rifleman / Sniper (Lv.4-6!)
-        const helm = new THREE.Mesh(new THREE.SphereGeometry(0.185, 6, 5), weaponTier >= 6 ? mats.darkSteel : mats.olive);
+        // Modern Tactical Rifleman / Sniper / Plasma Trooper (Lv.4-7!)
+        const helm = new THREE.Mesh(new THREE.SphereGeometry(0.185, 6, 5), weaponTier >= 7 ? mats.quantumWhite : weaponTier >= 6 ? mats.darkSteel : mats.olive);
         helm.position.set(0, 1.32, 0);
-        const visor = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.09, 0.14), weaponTier >= 6 ? mats.plasmaCyan : mats.glassBlue);
+        const visor = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.09, 0.14), weaponTier >= 7 ? mats.plasmaLime : weaponTier >= 6 ? mats.plasmaCyan : mats.glassBlue);
         visor.position.set(0, 1.26, 0.12);
-        const vest = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.42, 0.28), weaponTier >= 5 ? mats.olive : kMats.cloth);
+        const vest = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.42, 0.28), weaponTier >= 7 ? mats.quantumWhite : weaponTier >= 5 ? mats.olive : kMats.cloth);
         vest.position.set(0, 0.78, 0.04);
         bodyRoot.add(helm, visor, vest);
 
         const stock = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.10, 0.32), mats.teakDark);
         stock.position.set(0, 0.02, 0.18);
         const barrelLen = type === 'pemanah' ? 0.92 : 0.72;
-        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, barrelLen, 5), weaponTier >= 6 ? mats.plasmaCyan : mats.darkSteel);
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, barrelLen, 5), weaponTier >= 7 ? mats.plasmaLime : weaponTier >= 6 ? mats.plasmaCyan : mats.darkSteel);
         barrel.rotation.x = Math.PI / 2;
         barrel.position.set(0, 0.04, 0.42 + barrelLen * 0.3);
         barrel.userData.isWeaponBlade = true;
@@ -1028,13 +1290,13 @@ KON.Models = (function () {
       grp.add(grp.userData.hpBar);
     }
 
-    const ringScale = (type === 'kapal_perang') ? 2.4 : (type === 'perahu_ikan' || type === 'pelontar' || type === 'roket' || type === 'pesawat') ? 1.85 : 1.0;
+    const ringScale = (type === 'kapal_perang' || type === 'kapal_angkut') ? 2.4 : (type === 'perahu_ikan' || type === 'pelontar' || type === 'roket' || type === 'pesawat') ? 1.85 : 1.0;
     const teamRingGeo = new THREE.RingGeometry(0.34 * ringScale, 0.42 * ringScale, 20);
     teamRingGeo.rotateX(-Math.PI / 2);
     const teamRing = new THREE.Mesh(
       teamRingGeo,
       new THREE.MeshBasicMaterial({
-        color: isPlayer ? (type === 'pekerja' || type === 'perahu_ikan' ? 0xF5D063 : kMats.ring) : kMats.ring,
+        color: type === 'dokter' ? 0x52F29B : isPlayer ? (type === 'pekerja' || type === 'perahu_ikan' || type === 'kapal_angkut' ? 0xF5D063 : kMats.ring) : kMats.ring,
         side: THREE.DoubleSide,
         transparent: true,
         opacity: isWaterUnit ? 0.34 : 0.48,
@@ -1070,6 +1332,40 @@ KON.Models = (function () {
     return grp;
   }
 
+  function createAnimalMesh(type) {
+    const grp = new THREE.Group();
+    const isBull = type === 'banteng';
+    const hideMat = isBull ? mats.bullHide : mats.deerHide;
+    const sc = isBull ? 1.05 : 0.82;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.52 * sc, 0.44 * sc, 0.92 * sc), hideMat);
+    body.position.y = 0.56 * sc;
+    body.castShadow = true;
+    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.24 * sc, 0.32 * sc, 0.28 * sc), hideMat);
+    neck.position.set(0, 0.72 * sc, 0.44 * sc);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.24 * sc, 0.22 * sc, 0.34 * sc), hideMat);
+    head.position.set(0, 0.86 * sc, 0.62 * sc);
+    const legGeo = new THREE.BoxGeometry(0.11 * sc, 0.42 * sc, 0.11 * sc);
+    const legs = [];
+    [[-0.17, 0.30], [0.17, 0.30], [-0.17, -0.30], [0.17, -0.30]].forEach(([lx, lz]) => {
+      const l = new THREE.Mesh(legGeo, hideMat);
+      l.position.set(lx * sc, 0.22 * sc, lz * sc);
+      grp.add(l);
+      legs.push(l);
+    });
+    grp.add(body, neck, head);
+    // Horns / antlers
+    [-0.12, 0.12].forEach(hx => {
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.04 * sc, (isBull ? 0.28 : 0.36) * sc, 4), mats.hornBone);
+      horn.position.set(hx * sc, (isBull ? 1.02 : 1.12) * sc, 0.58 * sc);
+      horn.rotation.z = hx < 0 ? 0.4 : -0.4;
+      grp.add(horn);
+    });
+    grp.userData.hpBar = createHpBar(0.75, 1.38 * sc);
+    grp.add(grp.userData.hpBar);
+    grp.userData.legs = legs;
+    return grp;
+  }
+
   function updateUnitWeaponTier(unitMesh, tier) {
     const newMat = getWeaponMaterial(tier);
     unitMesh.traverse(child => {
@@ -1083,6 +1379,7 @@ KON.Models = (function () {
     mats,
     createBuildingMesh,
     createUnitMesh,
+    createAnimalMesh,
     createBridgeMesh,
     createFishSpotMesh,
     updateUnitWeaponTier,
