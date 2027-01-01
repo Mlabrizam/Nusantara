@@ -35,12 +35,28 @@
     return false;
   };
 
+  let wakeLockRef = null;
+  async function requestWakeLock() {
+    try {
+      if ('wakeLock' in navigator && document.visibilityState === 'visible') {
+        wakeLockRef = await navigator.wakeLock.request('screen');
+        wakeLockRef.addEventListener('release', () => { wakeLockRef = null; });
+      }
+    } catch (_) {
+      // Ignored on WebViews where native FLAG_KEEP_SCREEN_ON already keeps screen awake
+    }
+  }
+
   function boot() {
     const container = document.getElementById('canvas-container');
     try {
+      requestWakeLock();
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && !wakeLockRef) requestWakeLock();
+      });
       if (KON.Audio) {
         KON.Audio.init();
-        window.addEventListener('pointerdown', () => KON.Audio.unlock(), { once: true });
+        window.addEventListener('pointerdown', () => { KON.Audio.unlock(); requestWakeLock(); }, { once: true });
       }
       KON.UI.init();
       KON.Engine.init(container, KON.UI.sync, KON.UI.showToast);

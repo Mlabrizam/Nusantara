@@ -165,6 +165,7 @@ KON.CONFIG = {
       popBonus: 10,
       footprint: 2,
       vision: 10,
+      buildTime: 18,
       buildable: true,
       hasTorch: true,
       icon: 'pendopo'
@@ -178,6 +179,7 @@ KON.CONFIG = {
       popBonus: 6,
       footprint: 1,
       vision: 6,
+      buildTime: 7,
       buildable: true,
       hasTorch: true,
       icon: 'bale'
@@ -191,6 +193,7 @@ KON.CONFIG = {
       popBonus: 0,
       footprint: 2,
       vision: 7,
+      buildTime: 12,
       buildable: true,
       hasTorch: true,
       icon: 'barak'
@@ -204,6 +207,7 @@ KON.CONFIG = {
       popBonus: 2,
       footprint: 1,
       vision: 8,
+      buildTime: 9,
       requiresWaterAdj: true,
       buildable: true,
       hasTorch: true,
@@ -218,6 +222,7 @@ KON.CONFIG = {
       popBonus: 0,
       footprint: 1,
       vision: 4,
+      buildTime: 6,
       requiresWaterOrSwamp: true,
       buildable: true,
       hasTorch: false,
@@ -232,6 +237,7 @@ KON.CONFIG = {
       popBonus: 2,
       footprint: 2,
       vision: 5,
+      buildTime: 9,
       foodPerSec: 3.4,
       buildable: true,
       hasTorch: false,
@@ -246,6 +252,7 @@ KON.CONFIG = {
       popBonus: 0,
       footprint: 2,
       vision: 6,
+      buildTime: 12,
       buildable: true,
       hasTorch: true,
       icon: 'supermarket'
@@ -259,6 +266,7 @@ KON.CONFIG = {
       popBonus: 0,
       footprint: 2,
       vision: 7,
+      buildTime: 13,
       healCap: 6,
       healRate: 18,
       auraHeal: 4,
@@ -278,6 +286,7 @@ KON.CONFIG = {
       range: 12.0,
       cooldown: 1.45,
       vision: 11,
+      buildTime: 10,
       buildable: true,
       hasTorch: true,
       icon: 'menara'
@@ -291,6 +300,7 @@ KON.CONFIG = {
       popBonus: 0,
       footprint: 1,
       vision: 4,
+      buildTime: 4,
       buildable: true,
       hasTorch: false,
       icon: 'tembok'
@@ -304,6 +314,7 @@ KON.CONFIG = {
       popBonus: 0,
       footprint: 1,
       vision: 5,
+      buildTime: 6,
       buildable: true,
       hasTorch: true,
       icon: 'gerbang'
@@ -570,7 +581,7 @@ KON.CONFIG = {
   getUnitDisplayName(type, weaponTier) {
     const wt = weaponTier || 1;
     if (type === 'tombak') return wt >= 7 ? 'Trooper Plasma' : wt >= 5 ? 'Infanteri Modern' : wt >= 4 ? 'Prajurit Senapan' : 'Tombak Royal';
-    if (type === 'pemanah') return wt >= 7 ? 'Sniper Laser' : wt >= 5 ? 'Penembak Jitu' : wt >= 4 ? 'Penembak Senapan' : 'Pemanah Royal';
+    if (type === 'pemanah') return wt >= 7 ? 'Trooper Roket Plasma' : wt >= 5 ? 'Pembawa Roket' : wt >= 4 ? 'Penembak Senapan' : 'Pemanah Royal';
     if (type === 'kavaleri') return wt >= 7 ? 'Hoverbike' : wt >= 5 ? 'Motor Tempur' : wt >= 4 ? 'Kavaleri Baja' : 'Kavaleri Surya';
     if (type === 'pelontar') return wt >= 7 ? 'Tank Laser' : wt >= 5 ? 'Tank Tempur' : wt >= 4 ? 'Meriam Baja' : 'Pelontar Batu';
     return (this.UNITS[type] && this.UNITS[type].name) || type;

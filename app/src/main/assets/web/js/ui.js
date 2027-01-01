@@ -74,6 +74,8 @@ KON.UI = (function () {
     tech_istana: '<svg class="act-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
     // Lv.7 Combat Doctor with medical cross & bag
     dokter: '<svg class="act-icon" viewBox="0 0 24 24"><circle cx="9.2" cy="5.4" r="2.2" fill="currentColor"/><path d="M6.2 9.6c0-.9 1.3-1.5 3-1.5s3 .6 3 1.5V16H10.6v5H7.8v-5H6.2V9.6z" fill="currentColor"/><rect x="13.2" y="12.2" width="7.8" height="6.8" rx="1.4" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M15.4 12.2v-1.3h3.4v1.3" stroke="currentColor" stroke-width="1.5"/><path d="M17.1 13.7v3.8M15.2 15.6h3.8" stroke="#62E89B" stroke-width="2" stroke-linecap="round"/></svg>',
+    // Modern Rocket-Carrier Soldier (Pembawa Roket Lv.5-7)
+    pemanah_roket: '<svg class="act-icon" viewBox="0 0 24 24"><circle cx="7.6" cy="6.2" r="2.2" fill="currentColor"/><path d="M5 10.5c0-.9 1.1-1.5 2.6-1.5s2.6.6 2.6 1.5V16H9.2v5H6.8v-5H5v-5.5z" fill="currentColor"/><rect x="6.5" y="7.8" width="11.5" height="3.2" rx="1" fill="currentColor"/><polygon points="18,6.8 22.5,9.4 18,12" fill="#FF735E"/><path d="M4 9.4l2.5-.6v1.2L4 9.4z" fill="currentColor" opacity="0.7"/></svg>',
     // Bold upward arrow for Palace upgrade button
     upgrade_arrow: '<svg class="act-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M6 11l6-6 6 6"/></svg>',
     // Tactical command icons (symbol-only)
@@ -86,7 +88,8 @@ KON.UI = (function () {
   function getUnitIconKey(unitType, weaponTier) {
     const wt = weaponTier || 1;
     if (unitType === 'dokter') return 'dokter';
-    if (unitType === 'tombak' || unitType === 'pemanah') return wt >= 4 ? 'rifle' : unitType;
+    if (unitType === 'pemanah') return wt >= 5 ? 'pemanah_roket' : wt >= 4 ? 'rifle' : 'pemanah';
+    if (unitType === 'tombak') return wt >= 4 ? 'rifle' : 'tombak';
     if (unitType === 'kavaleri') return wt >= 5 ? 'motor' : 'kavaleri';
     if (unitType === 'pelontar') return wt >= 5 ? 'tank' : wt >= 4 ? 'cannon' : 'pelontar';
     return (C.UNITS[unitType] && C.UNITS[unitType].icon) || unitType;
@@ -540,14 +543,20 @@ KON.UI = (function () {
         const isMine = ent.owner === pid;
         selChip.classList.remove('hidden');
         if (demolishBtn) demolishBtn.classList.toggle('hidden', !isMine);
-        const entTitle = sel.kind === 'unit' ? C.getUnitDisplayName(ent.type, ent.tier || ownerWT) : def.name;
+        const entTitle = sel.kind === 'unit'
+          ? C.getUnitDisplayName(ent.type, ent.tier || ownerWT)
+          : (ent.type === 'menara' && ent.level >= 5 ? 'Menara Roket' : def.name);
         document.getElementById('sel-title').textContent = ownerLabel(ent.owner) + entTitle;
+        const isBuildingSite = sel.kind === 'building' && ent.underConstruction;
+        const buildPct = isBuildingSite ? Math.round((ent.buildProgress || 0) * 100) : 100;
         document.getElementById('sel-sub').textContent =
           sel.kind === 'building'
-            ? `Lv.${ent.level} · HP ${Math.max(0, Math.round(ent.hp))}/${ent.maxHp}`
+            ? (isBuildingSite
+              ? `Membangun ${buildPct}% · HP ${Math.max(0, Math.round(ent.hp))}/${ent.maxHp}`
+              : `Lv.${ent.level} · HP ${Math.max(0, Math.round(ent.hp))}/${ent.maxHp}`)
             : `HP ${Math.max(0, Math.round(ent.hp))}/${ent.maxHp}`;
         document.getElementById('sel-hp-fill').style.width =
-          Math.max(0, Math.min(100, (ent.hp / ent.maxHp) * 100)) + '%';
+          (isBuildingSite ? Math.max(4, Math.min(100, buildPct)) : Math.max(0, Math.min(100, (ent.hp / ent.maxHp) * 100))) + '%';
         const armorPct = Math.round(S.getPlayerArmor(ent.owner) * 100);
         document.getElementById('sel-extra').textContent =
           sel.kind === 'unit'
@@ -558,7 +567,7 @@ KON.UI = (function () {
                 : ent.isDoctor
                   ? `Mengobati kawan (${ent.healRate || 28} HP/dtk)`
                   : ent.type === 'pekerja'
-                    ? (ent.task === 'hunt' ? 'Berburu hewan' : (ent.task === 'gather' || ent.task === 'return' ? 'Mengumpulkan SDA' : 'Ketuk pohon/sawah/emas/hewan'))
+                    ? (ent.task === 'build' ? 'Membangun bangunan' : ent.task === 'hunt' ? 'Berburu hewan' : (ent.task === 'gather' || ent.task === 'return' ? 'Mengumpulkan SDA' : 'Ketuk pohon/sawah/emas/hewan'))
                     : ent.type === 'perahu_ikan'
                       ? (ent.task === 'gather' || ent.task === 'return' ? 'Menangkap ikan (tak habis)' : 'Ketuk titik ikan')
                       : ent.isTransport
@@ -569,10 +578,14 @@ KON.UI = (function () {
                             ? `Bom Area ${ent.attack}`
                             : ent.isRocket
                               ? `Roket Area ${ent.attack}`
-                              : ent.type === 'pelontar'
-                                ? `Area ${ent.attack} · Zirah ${armorPct}%`
-                                : `ATK ${ent.attack} · Zirah ${armorPct}%`)
-            : (isMine && ent.type === 'pendopo'
+                              : (ent.type === 'pemanah' && (ent.tier || ownerWT) >= 5)
+                                ? `Roket Area ${ent.attack} · Zirah ${armorPct}%`
+                                : ent.type === 'pelontar'
+                                  ? `Area ${ent.attack} · Zirah ${armorPct}%`
+                                  : `ATK ${ent.attack} · Zirah ${armorPct}%`)
+            : (isBuildingSite
+              ? `Proses ${buildPct}% — pilih pekerja & ketuk untuk percepat`
+              : (isMine && ent.type === 'pendopo'
               ? (palaceUpgradeOpen ? 'Pilih upgrade kerajaan' : 'Ketuk ↑ upgrade · Ketuk peta bendera')
               : isMine && ent.type === 'barak'
                 ? 'Ketuk peta untuk bendera pasukan'
@@ -586,9 +599,13 @@ KON.UI = (function () {
                         ? `Dirawat ${(ent.garrison || []).length}/${C.BUILDINGS.rumah_sakit.healCap || 6}`
                         : ent.type === 'jembatan'
                           ? 'Jembatan penyeberangan'
-                          : (ent.type === 'menara' ? 'Menara pertahanan' : 'Bangunan'));
+                          : (ent.type === 'menara' ? (ent.level >= 5 ? 'Menara roket pertahanan' : 'Menara pertahanan') : 'Bangunan')));
 
-        if (trainRow && sel.kind === 'building' && isMine && ent.type === 'pendopo') {
+        if (trainRow && sel.kind === 'building' && isBuildingSite) {
+          trainRow.classList.add('hidden');
+          trainRow.classList.remove('market-custom', 'list-panel', 'palace-panel', 'hosp-panel');
+          trainRow.dataset.sig = '';
+        } else if (trainRow && sel.kind === 'building' && isMine && ent.type === 'pendopo') {
           const popFull = (pop.used + (pop.queued || 0)) >= pop.cap;
           const ft = S.data.factionTech;
           const techSig = Object.values(C.TECHS).map(t => {
@@ -1221,59 +1238,96 @@ KON.UI = (function () {
       KON.Network.connect(url);
     });
 
-    // Chat / Cheat modal bindings
+    // Minimal Cheat Input Bar (dropdown appears ONLY when typing 'cheat'; closes on Kirim!)
+    const CHEAT_ITEMS = [
+      { code: 'daging', desc: '+1000 Pangan' },
+      { code: 'kayu', desc: '+1000 Kayu' },
+      { code: 'emas', desc: '+1000 Emas' },
+      { code: 'kesuwen', desc: 'Bangun, latih & upgrade instan' },
+      { code: 'melek', desc: 'Buka seluruh peta' },
+      { code: 'sugih', desc: 'SDA kita unlimited' },
+      { code: 'kaya', desc: 'Semua kerajaan unlimited' },
+      { code: 'normal', desc: 'Matikan semua cheat', reset: true }
+    ];
     const chatModal = document.getElementById('chat-modal');
     const chatBtn = document.getElementById('btn-chat');
-    const chatClose = document.getElementById('btn-chat-close');
     const chatInput = document.getElementById('chat-input');
     const chatSend = document.getElementById('btn-chat-send');
-    const chatLog = document.getElementById('chat-log');
-    const appendChatLine = (text, cls) => {
-      if (!chatLog) return;
-      const div = document.createElement('div');
-      div.className = 'chat-msg ' + (cls || 'sys');
-      div.textContent = text;
-      chatLog.appendChild(div);
-      chatLog.scrollTop = chatLog.scrollHeight;
+    const cheatList = document.getElementById('chat-cheat-list');
+
+    const closeChatBar = () => {
+      if (chatInput) chatInput.value = '';
+      if (cheatList) cheatList.classList.add('hidden');
+      if (chatModal) chatModal.classList.add('hidden');
     };
-    const submitChat = (overrideCode) => {
-      const val = overrideCode !== undefined ? overrideCode : (chatInput ? chatInput.value : '');
-      const clean = String(val || '').trim();
-      if (!clean) return;
-      if (KON.Audio) KON.Audio.unlock();
-      appendChatLine(clean, 'user');
-      const res = KON.Engine.applyCheatCode(clean);
-      appendChatLine(res && res.message ? res.message : 'Selesai', res && res.ok ? 'ok' : 'err');
-      if (overrideCode === undefined && chatInput) chatInput.value = '';
+
+    const renderCheatDropdown = () => {
+      if (!cheatList || !chatInput) return;
+      const q = String(chatInput.value || '').trim().toLowerCase();
+      if (!q.startsWith('cheat')) {
+        cheatList.classList.add('hidden');
+        return;
+      }
+      if (!cheatList.dataset.built) {
+        cheatList.dataset.built = '1';
+        cheatList.innerHTML = '';
+        CHEAT_ITEMS.forEach(item => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'chat-cheat-item' + (item.reset ? ' reset' : '');
+          btn.setAttribute('role', 'option');
+          btn.innerHTML = `<span class="cheat-code">${item.code}</span><span class="cheat-desc">${item.desc}</span>`;
+          btn.addEventListener('click', ev => {
+            ev.stopPropagation();
+            if (KON.Audio) KON.Audio.play('click');
+            chatInput.value = item.code;
+            cheatList.classList.add('hidden');
+            chatInput.focus();
+          });
+          cheatList.appendChild(btn);
+        });
+      }
+      cheatList.classList.remove('hidden');
     };
+
+    const submitChat = () => {
+      const clean = chatInput ? String(chatInput.value || '').trim() : '';
+      if (clean && clean.toLowerCase() !== 'cheat') {
+        if (KON.Audio) KON.Audio.unlock();
+        const res = KON.Engine.applyCheatCode(clean);
+        if (res && res.message) showToast(res.message);
+      }
+      closeChatBar();
+    };
+
     if (chatBtn && chatModal) {
       chatBtn.addEventListener('click', () => {
         if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('click'); }
-        chatModal.classList.remove('hidden');
-        setTimeout(() => { if (chatInput) chatInput.focus(); }, 60);
+        const wasHidden = chatModal.classList.contains('hidden');
+        if (wasHidden) {
+          chatModal.classList.remove('hidden');
+          if (cheatList) cheatList.classList.add('hidden');
+          setTimeout(() => { if (chatInput) chatInput.focus(); }, 60);
+        } else {
+          closeChatBar();
+        }
+      });
+      chatModal.addEventListener('click', ev => {
+        if (ev.target === chatModal) closeChatBar();
       });
     }
-    if (chatClose && chatModal) {
-      chatClose.addEventListener('click', () => {
-        if (KON.Audio) KON.Audio.play('click');
-        chatModal.classList.add('hidden');
-      });
-    }
-    if (chatSend) chatSend.addEventListener('click', () => submitChat());
+    if (chatSend) chatSend.addEventListener('click', submitChat);
     if (chatInput) {
+      chatInput.addEventListener('input', renderCheatDropdown);
       chatInput.addEventListener('keydown', ev => {
         if (ev.key === 'Enter') {
           ev.preventDefault();
           submitChat();
+        } else if (ev.key === 'Escape') {
+          closeChatBar();
         }
       });
     }
-    document.querySelectorAll('.chat-hint-chip').forEach(chip => {
-      chip.addEventListener('click', () => {
-        if (KON.Audio) KON.Audio.play('click');
-        submitChat(chip.dataset.code || '');
-      });
-    });
 
     KON.Network.setCallbacks(
       (connected, msg) => {

@@ -246,33 +246,14 @@
     </div>
   </div>
 
-  <!-- Transparent Chat / Cheat Code Drawer Modal -->
-  <div id="chat-modal" class="lan-modal hidden" role="dialog" aria-modal="true" aria-labelledby="chat-title">
-    <div class="lan-card chat-card">
-      <div class="lan-head">
-        <div>
-          <h2 id="chat-title">Chat Kerajaan</h2>
-          <p class="lan-sub">Ketik kode cheat atau ketuk cepat di bawah</p>
-        </div>
-        <button id="btn-chat-close" class="icon-close" aria-label="Tutup">&times;</button>
-      </div>
-      <div id="chat-log" class="chat-log" aria-live="polite">
-        <div class="chat-msg sys">Kode: daging, kayu, emas, kesuwen, melek, sugih, kaya, normal.</div>
-      </div>
-      <div class="chat-hints">
-        <button type="button" class="chat-hint-chip" data-code="daging">daging</button>
-        <button type="button" class="chat-hint-chip" data-code="kayu">kayu</button>
-        <button type="button" class="chat-hint-chip" data-code="emas">emas</button>
-        <button type="button" class="chat-hint-chip" data-code="kesuwen">kesuwen</button>
-        <button type="button" class="chat-hint-chip" data-code="melek">melek</button>
-        <button type="button" class="chat-hint-chip" data-code="sugih">sugih</button>
-        <button type="button" class="chat-hint-chip" data-code="kaya">kaya</button>
-        <button type="button" class="chat-hint-chip reset" data-code="normal">normal</button>
-      </div>
-      <div class="lan-connect-row chat-row">
-        <input id="chat-input" type="text" placeholder="Ketik kode cheat..." autocomplete="off" autocapitalize="none" />
+  <!-- Minimal Floating Cheat Input Bar (list appears only when typing 'cheat') -->
+  <div id="chat-modal" class="lan-modal chat-bar-overlay hidden" role="dialog" aria-modal="true" aria-label="Input Cheat">
+    <div class="chat-bar-wrap">
+      <div class="lan-connect-row chat-bar-row">
+        <input id="chat-input" type="text" placeholder="Ketik cheat..." autocomplete="off" autocapitalize="none" />
         <button id="btn-chat-send" class="pill-btn confirm">Kirim</button>
       </div>
+      <div id="chat-cheat-list" class="chat-cheat-list hidden" role="listbox" aria-label="Daftar Kode Cheat"></div>
     </div>
   </div>
 

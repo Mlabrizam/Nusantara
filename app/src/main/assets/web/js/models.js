@@ -564,27 +564,71 @@ KON.Models = (function () {
       grp.add(grp.userData.hpBar);
     } else if (type === 'menara') {
       const heightBoost = Math.min(1.4, (lv - 1) * 0.25);
-      const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.35, 1.55), wallMat);
-      plinth.position.y = 0.175;
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.72, 2.4 + heightBoost, 4), wallMat);
-      shaft.rotation.y = Math.PI / 4;
-      shaft.position.y = 1.55 + heightBoost * 0.5;
-      shaft.castShadow = true;
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.26, 1.5), lv >= 5 ? mats.darkSteel : mats.teakDark);
-      deck.position.y = 2.85 + heightBoost;
-      deck.castShadow = true;
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(1.22, 0.88, 4), lv >= 6 ? mats.plasmaCyan : roofMat);
-      roof.rotation.y = Math.PI / 4;
-      roof.position.y = 3.72 + heightBoost;
-      roof.castShadow = true;
-      grp.add(plinth, shaft, deck, roof);
+      if (lv >= 5) {
+        // Modern Rocket Tower (Menara Roket Lv.5-7!)
+        const armorMat = lv >= 7 ? mats.quantumWhite : mats.darkSteel;
+        const glowMat = lv >= 7 ? mats.plasmaLime : lv >= 6 ? mats.plasmaCyan : mats.rocketRed;
+        const base = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.55, 1.72), armorMat);
+        base.position.y = 0.275;
+        base.castShadow = true;
+        const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.82, 2.25 + heightBoost, 6), mats.darkSteel);
+        pedestal.position.y = 1.65 + heightBoost * 0.5;
+        pedestal.castShadow = true;
+        const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.72, 0.28, 6), armorMat);
+        collar.position.y = 2.86 + heightBoost;
+        const turret = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.56, 1.18), armorMat);
+        turret.position.y = 3.28 + heightBoost;
+        turret.castShadow = true;
+        // Angled quad rocket launcher pod
+        const podGrp = new THREE.Group();
+        podGrp.position.set(0, 3.68 + heightBoost, 0.08);
+        podGrp.rotation.x = -0.38;
+        const podBox = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.62, 1.24), lv >= 7 ? mats.darkSteel : mats.olive);
+        podBox.castShadow = true;
+        podGrp.add(podBox);
+        [[-0.26, 0.14], [0.26, 0.14], [-0.26, -0.14], [0.26, -0.14]].forEach(([rx, ry]) => {
+          const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.32, 6), mats.darkSteel);
+          tube.rotation.x = Math.PI / 2;
+          tube.position.set(rx, ry, 0.04);
+          const warhead = new THREE.Mesh(new THREE.ConeGeometry(0.105, 0.28, 6), glowMat);
+          warhead.rotation.x = Math.PI / 2;
+          warhead.position.set(rx, ry, 0.76);
+          podGrp.add(tube, warhead);
+        });
+        // Radar antenna mast
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.92, 5), mats.darkSteel);
+        mast.position.set(-0.46, 4.18 + heightBoost, -0.42);
+        const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 5), glowMat);
+        beacon.position.set(-0.46, 4.68 + heightBoost, -0.42);
+        const radarBar = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.09, 0.14), glowMat);
+        radarBar.name = 'finial';
+        radarBar.position.set(-0.46, 4.46 + heightBoost, -0.42);
+        grp.add(base, pedestal, collar, turret, podGrp, mast, beacon, radarBar);
+        grp.userData.hpBar = createHpBar(1.45, 5.15 + heightBoost);
+        grp.add(grp.userData.hpBar);
+      } else {
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.35, 1.55), wallMat);
+        plinth.position.y = 0.175;
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.72, 2.4 + heightBoost, 4), wallMat);
+        shaft.rotation.y = Math.PI / 4;
+        shaft.position.y = 1.55 + heightBoost * 0.5;
+        shaft.castShadow = true;
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.26, 1.5), mats.teakDark);
+        deck.position.y = 2.85 + heightBoost;
+        deck.castShadow = true;
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(1.22, 0.88, 4), roofMat);
+        roof.rotation.y = Math.PI / 4;
+        roof.position.y = 3.72 + heightBoost;
+        roof.castShadow = true;
+        grp.add(plinth, shaft, deck, roof);
 
-      const t = createTorch(0.58, 2.95 + heightBoost, 0.58);
-      grp.add(t);
-      torches.push(t);
+        const t = createTorch(0.58, 2.95 + heightBoost, 0.58);
+        grp.add(t);
+        torches.push(t);
 
-      grp.userData.hpBar = createHpBar(1.3, 4.4 + heightBoost);
-      grp.add(grp.userData.hpBar);
+        grp.userData.hpBar = createHpBar(1.3, 4.4 + heightBoost);
+        grp.add(grp.userData.hpBar);
+      }
     } else if (type === 'tembok') {
       const h = Math.min(2.2, 1.1 + (lv - 1) * 0.22);
       const wall = new THREE.Mesh(new THREE.BoxGeometry(1.94, h, 0.62), wallMat);
@@ -1223,6 +1267,37 @@ KON.Models = (function () {
         bundle.visible = false;
         bundle.name = 'carryBundle';
         bodyRoot.add(bundle);
+      } else if (type === 'pemanah' && weaponTier >= 5) {
+        // Modern Rocket-Carrier Soldier (Pembawa Roket Lv.5-7!)
+        const armorMat = weaponTier >= 7 ? mats.quantumWhite : weaponTier >= 6 ? mats.darkSteel : mats.olive;
+        const warheadMat = weaponTier >= 7 ? mats.plasmaLime : weaponTier >= 6 ? mats.plasmaCyan : mats.rocketRed;
+        const helm = new THREE.Mesh(new THREE.SphereGeometry(0.19, 6, 5), armorMat);
+        helm.position.set(0, 1.32, 0);
+        const visor = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.09, 0.14), warheadMat);
+        visor.position.set(0, 1.26, 0.12);
+        const vest = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.44, 0.30), armorMat);
+        vest.position.set(0, 0.78, 0.04);
+        // Ammo rocket backpack
+        const pack = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.40, 0.18), mats.darkSteel);
+        pack.position.set(0, 0.86, -0.22);
+        const spareTip = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 5), warheadMat);
+        spareTip.position.set(-0.08, 1.13, -0.22);
+        const spareTip2 = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 5), warheadMat);
+        spareTip2.position.set(0.08, 1.13, -0.22);
+        bodyRoot.add(helm, visor, vest, pack, spareTip, spareTip2);
+
+        // Shoulder-mounted RPG / Rocket Launcher Tube
+        const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 1.18, 6), mats.darkSteel);
+        tube.rotation.x = Math.PI / 2;
+        tube.position.set(0.04, 0.24, 0.28);
+        const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.18, 6), weaponTier >= 7 ? mats.quantumWhite : mats.olive);
+        collar.rotation.x = Math.PI / 2;
+        collar.position.set(0.04, 0.24, 0.56);
+        const warhead = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.30, 6), warheadMat);
+        warhead.rotation.x = Math.PI / 2;
+        warhead.position.set(0.04, 0.24, 0.96);
+        warhead.userData.isWeaponBlade = true;
+        weaponPivot.add(tube, collar, warhead);
       } else if ((type === 'tombak' || type === 'pemanah') && weaponTier >= 4) {
         // Modern Tactical Rifleman / Sniper / Plasma Trooper (Lv.4-7!)
         const helm = new THREE.Mesh(new THREE.SphereGeometry(0.185, 6, 5), weaponTier >= 7 ? mats.quantumWhite : weaponTier >= 6 ? mats.darkSteel : mats.olive);
@@ -1366,6 +1441,47 @@ KON.Models = (function () {
     return grp;
   }
 
+  function createRubbleGroup(footprint) {
+    const grp = new THREE.Group();
+    const fp = Math.max(1, footprint || 1);
+    const half = fp * 0.85;
+
+    // Low-poly foundation rubble pile (stone blocks, terracotta shards, timber planks)
+    const blockCount = fp > 1 ? 11 : 6;
+    for (let i = 0; i < blockCount; i++) {
+      const ang = (i / blockCount) * Math.PI * 2 + (i % 2) * 0.45;
+      const rad = (0.18 + (i % 3) * 0.28) * half;
+      const sx = 0.28 + ((i * 7) % 5) * 0.08;
+      const sy = 0.18 + ((i * 5) % 4) * 0.09;
+      const sz = 0.26 + ((i * 3) % 5) * 0.08;
+      const mat = i % 3 === 0 ? mats.andesite : (i % 3 === 1 ? mats.terracotta : mats.teakLight);
+      const chunk = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+      chunk.position.set(Math.cos(ang) * rad, sy * 0.45, Math.sin(ang) * rad);
+      chunk.rotation.set((i % 3) * 0.14, ang, ((i + 1) % 3) * 0.12);
+      grp.add(chunk);
+    }
+
+    // Bamboo scaffolding poles at corners + horizontal crossbeams
+    const poleH = fp > 1 ? 1.85 : 1.35;
+    const off = half * 0.92;
+    [[-off, -off], [off, -off], [-off, off], [off, off]].forEach(([px, pz]) => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, poleH, 5), mats.teakLight);
+      pole.position.set(px, poleH * 0.5, pz);
+      grp.add(pole);
+    });
+    const beamLen = off * 2.04;
+    const beamH = poleH * 0.72;
+    [-off, off].forEach(pos => {
+      const bx = new THREE.Mesh(new THREE.BoxGeometry(beamLen, 0.06, 0.06), mats.teakDark);
+      bx.position.set(0, beamH, pos);
+      const bz = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, beamLen), mats.teakDark);
+      bz.position.set(pos, beamH, 0);
+      grp.add(bx, bz);
+    });
+
+    return grp;
+  }
+
   function updateUnitWeaponTier(unitMesh, tier) {
     const newMat = getWeaponMaterial(tier);
     unitMesh.traverse(child => {
@@ -1382,6 +1498,7 @@ KON.Models = (function () {
     createAnimalMesh,
     createBridgeMesh,
     createFishSpotMesh,
+    createRubbleGroup,
     updateUnitWeaponTier,
     getWallMaterial,
     getWeaponMaterial

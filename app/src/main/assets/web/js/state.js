@@ -640,7 +640,7 @@ KON.State = (function () {
     let cap = 8 + istanaBonus;
     for (let i = 0; i < data.buildings.length; i++) {
       const b = data.buildings[i];
-      if (b.owner === pid && b.hp > 0) cap += C.BUILDINGS[b.type].popBonus || 0;
+      if (b.owner === pid && b.hp > 0 && !b.underConstruction) cap += C.BUILDINGS[b.type].popBonus || 0;
     }
     return { used, queued, cap };
   }
@@ -753,6 +753,9 @@ KON.State = (function () {
       hp: maxHp,
       maxHp,
       level: bLvl,
+      underConstruction: false,
+      buildProgress: 1,
+      buildTime: def.buildTime || 8,
       attackCd: 0,
       garrison: type === 'rumah_sakit' ? [] : undefined,
       trainQueue: [],
@@ -829,6 +832,7 @@ KON.State = (function () {
       inHospital: null,
       hospitalTargetId: null,
       boardTargetId: null,
+      buildTargetId: null,
       unloadTargetPos: null,
       huntAnimalId: null,
       tier: ft.senjata,
