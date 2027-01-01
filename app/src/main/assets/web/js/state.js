@@ -40,6 +40,8 @@ KON.State = (function () {
       unlimitedAll: false     // kaya
     },
     ghostTile: { gx: 20, gz: 55, valid: true },
+    pendingBuilderIds: [],
+    lastBattle: null, // { x, z, timer }
     waveCount: 0,
     waveTimer: 44,
     started: false,
@@ -547,7 +549,7 @@ KON.State = (function () {
       }
     });
     data.units.forEach(u => {
-      if (u.hp > 0 && !u.inTransport && !u.inHospital && isAllied(u.owner, data.playerFactionId)) {
+      if (u.hp > 0 && !u.inTransport && !u.inHospital && !u.inPalace && isAllied(u.owner, data.playerFactionId)) {
         const g = C.worldToGrid(u.x, u.z);
         revealCircle(g.gx, g.gz, C.UNITS[u.type].vision || 6);
       }
@@ -637,7 +639,7 @@ KON.State = (function () {
     }
     const ft = getFactionTech(pid);
     const istanaBonus = C.TECHS.istana.tiers[(ft.istana || 1) - 1].popBonus || 0;
-    let cap = 8 + istanaBonus;
+    let cap = 10 + istanaBonus;
     for (let i = 0; i < data.buildings.length; i++) {
       const b = data.buildings[i];
       if (b.owner === pid && b.hp > 0 && !b.underConstruction) cap += C.BUILDINGS[b.type].popBonus || 0;
@@ -693,6 +695,24 @@ KON.State = (function () {
       }
       if (def.requiresTech.senjata && data.factionTech.senjata < def.requiresTech.senjata) {
         return { ok: false, reason: 'Butuh Senjata Lv.' + def.requiresTech.senjata };
+      }
+    }
+    return { ok: true, reason: '' };
+  }
+
+  function isBuildingUnlocked(buildingType, owner) {
+    const def = C.BUILDINGS[buildingType];
+    if (!def) return { ok: false, reason: 'Tidak dikenal' };
+    const ft = getFactionTech(owner || data.playerFactionId);
+    if (def.requiresTech) {
+      if (def.requiresTech.istana && ft.istana < def.requiresTech.istana) {
+        return { ok: false, reason: 'Butuh Istana Lv.' + def.requiresTech.istana };
+      }
+      if (def.requiresTech.senjata && ft.senjata < def.requiresTech.senjata) {
+        return { ok: false, reason: 'Butuh Senjata Lv.' + def.requiresTech.senjata };
+      }
+      if (def.requiresTech.tembok && ft.tembok < def.requiresTech.tembok) {
+        return { ok: false, reason: 'Butuh Tembok Lv.' + def.requiresTech.tembok };
       }
     }
     return { ok: true, reason: '' };
@@ -757,7 +777,7 @@ KON.State = (function () {
       buildProgress: 1,
       buildTime: def.buildTime || 8,
       attackCd: 0,
-      garrison: type === 'rumah_sakit' ? [] : undefined,
+      garrison: (type === 'rumah_sakit' || type === 'pendopo') ? [] : undefined,
       trainQueue: [],
       foodAccum: 0,
       rallyX: null,
@@ -830,6 +850,8 @@ KON.State = (function () {
       passengers: def.isTransport ? [] : undefined,
       inTransport: null,
       inHospital: null,
+      inPalace: null,
+      palaceTargetId: null,
       hospitalTargetId: null,
       boardTargetId: null,
       buildTargetId: null,
@@ -885,79 +907,15 @@ KON.State = (function () {
     const gx = c.gx;
     const gz = c.gz;
 
+    // Start every kingdom with ONLY the Istana (Pendopo) and starter workers!
     addBuilding('pendopo', gx - 1, gz - 1, kid, 0);
-    addBuilding('bale', gx - 3, gz - 1, kid, 0);
-    addBuilding('barak', gx + 1, gz + 1, kid, 0);
-    addBuilding('menara', gx + 3, gz - 2, kid, 0);
 
-    if (isPlayer) {
-      const wZ = gz < 36 ? gz + 3 : gz - 3;
-      addBuilding('gerbang', gx, wZ, kid, 0);
-      addBuilding('tembok', gx - 1, wZ, kid, 0);
-      addBuilding('tembok', gx + 1, wZ, kid, 0);
-
-      // Starter Dermaga along central river closest to player corner
-      const riverX = riverCenterX(gz);
-      const step = gx < riverX ? -1 : 1;
-      let dock = null;
-      for (let dist = 2; dist <= 6; dist++) {
-        const tx = riverX + (step === -1 ? -dist : dist + 1);
-        const t = getTile(tx, gz);
-        if (t && t.terrain !== 'water' && t.terrain !== 'swamp' && !t.occupiedBy && hasAdjacentWater(tx, gz)) {
-          dock = addBuilding('dermaga', tx, gz, kid, 0);
-          break;
-        }
-      }
-      if (!dock) {
-        const dGx = step === -1 ? riverX - 2 : riverX + 3;
-        const t = getTile(dGx, gz);
-        if (t) { t.terrain = 'court'; t.origTerrain = 'court'; t.occupiedBy = null; t.elev = 0.16; }
-        dock = addBuilding('dermaga', dGx, gz, kid, 0);
-      }
-
-      // Starter workers
-      const p1 = C.gridToWorld(gx - 2, gz + 1);
-      const p2 = C.gridToWorld(gx + 1, gz - 2);
-      const p3 = C.gridToWorld(gx - 1, gz + 2);
-      addUnit('pekerja', p1.x, p1.z, kid);
-      addUnit('pekerja', p2.x, p2.z, kid);
-      addUnit('pekerja', p3.x, p3.z, kid);
-
-      // Royal starter army
-      const g1 = C.gridToWorld(gx + 2, gz);
-      const g2 = C.gridToWorld(gx + 3, gz + 1);
-      const g3 = C.gridToWorld(gx, gz - 2);
-      const g4 = C.gridToWorld(gx + 2, gz - 1);
-      addUnit('tombak', g1.x, g1.z, kid);
-      addUnit('tombak', g2.x, g2.z, kid);
-      addUnit('pemanah', g3.x, g3.z, kid);
-      addUnit('kavaleri', g4.x, g4.z, kid);
-
-      // Starter fishing boat, warship & transport ship for exploring remote islands!
-      const wt = findAdjacentWaterTile(dock.gx, dock.gz);
-      const fwp = C.gridToWorld(wt.gx, wt.gz);
-      addUnit('perahu_ikan', fwp.x, fwp.z, kid);
-      const warZ = Math.max(14, Math.min(C.GRID_SIZE - 15, gz - 2));
-      const wwp = C.gridToWorld(riverCenterX(warZ), warZ);
-      addUnit('kapal_perang', wwp.x, wwp.z, kid);
-      const trZ = Math.max(14, Math.min(C.GRID_SIZE - 15, gz + 2));
-      const twp = C.gridToWorld(riverCenterX(trZ), trZ);
-      addUnit('kapal_angkut', twp.x, twp.z, kid);
-    } else {
-      addBuilding('bale', gx + 3, gz + 1, kid, 0);
-      const w1 = C.gridToWorld(gx - 2, gz + 1);
-      const w2 = C.gridToWorld(gx + 1, gz - 2);
-      const w3 = C.gridToWorld(gx - 1, gz + 2);
-      addUnit('pekerja', w1.x, w1.z, kid);
-      addUnit('pekerja', w2.x, w2.z, kid);
-      addUnit('pekerja', w3.x, w3.z, kid);
-      const e1 = C.gridToWorld(gx + 2, gz);
-      const e2 = C.gridToWorld(gx - 2, gz + 1);
-      const e3 = C.gridToWorld(gx, gz - 2);
-      addUnit('tombak', e1.x, e1.z, kid);
-      addUnit('tombak', e2.x, e2.z, kid);
-      addUnit('pemanah', e3.x, e3.z, kid);
-    }
+    const p1 = C.gridToWorld(gx - 2, gz + 1);
+    const p2 = C.gridToWorld(gx + 1, gz - 2);
+    const p3 = C.gridToWorld(gx - 1, gz + 2);
+    addUnit('pekerja', p1.x, p1.z, kid);
+    addUnit('pekerja', p2.x, p2.z, kid);
+    addUnit('pekerja', p3.x, p3.z, kid);
   }
 
   function initMatch(opts) {
@@ -986,6 +944,8 @@ KON.State = (function () {
     data.rallyMode = null;
     data.commandMode = null;
     data.techQueues = {};
+    data.pendingBuilderIds = [];
+    data.lastBattle = null;
     data.cheats = {
       instant: false,
       revealAll: false,
@@ -1004,15 +964,16 @@ KON.State = (function () {
     activeIds.forEach(kid => {
       const kDef = C.KINGDOMS[kid];
       const isP = kid === playerKid;
+      const isHard = data.difficulty === 'sulit';
       data.factions[kid] = {
         id: kid,
         name: kDef.name,
         isPlayer: isP,
         defeated: false,
-        resources: isP ? data.resources : { wood: 340, food: 290, gold: 250 },
+        resources: isP ? data.resources : (isHard ? { wood: 700, food: 650, gold: 600 } : { wood: 340, food: 290, gold: 250 }),
         tech: isP ? data.factionTech : { tembok: 1, senjata: 1, istana: 1 },
-        aiAttackTimer: 34 + Math.random() * 14,
-        aiUpgradeTimer: 16 + Math.random() * 8
+        aiAttackTimer: isHard ? (22 + Math.random() * 10) : (34 + Math.random() * 14),
+        aiUpgradeTimer: isHard ? (8 + Math.random() * 6) : (16 + Math.random() * 8)
       };
     });
 
@@ -1088,6 +1049,7 @@ KON.State = (function () {
     getIstanaHpMult,
     getBuildingTier,
     isUnitUnlocked,
+    isBuildingUnlocked,
     canPlaceBuilding,
     addBuilding,
     addUnit,

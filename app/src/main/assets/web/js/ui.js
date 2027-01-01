@@ -82,7 +82,19 @@ KON.UI = (function () {
     cmd_line: '<svg class="act-icon" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="7.5" r="2"/><circle cx="12" cy="7.5" r="2"/><circle cx="19" cy="7.5" r="2"/><circle cx="5" cy="14.5" r="2" opacity="0.82"/><circle cx="12" cy="14.5" r="2" opacity="0.82"/><circle cx="19" cy="14.5" r="2" opacity="0.82"/><path d="M3 19.2h18" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" fill="none"/></svg>',
     cmd_home: '<svg class="act-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-6.5L20 11"/><path d="M6.5 10.5V19h11v-8.5"/><path d="M12 18v-5.2M9.5 15.2L12 12.7l2.5 2.5"/></svg>',
     cmd_stop: '<svg class="act-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="7.9,3 16.1,3 21,7.9 21,16.1 16.1,21 7.9,21 3,16.1 3,7.9" fill="currentColor" fill-opacity="0.18"/><rect x="9" y="9" width="6" height="6" rx="1" fill="currentColor"/></svg>',
-    cmd_patrol: '<svg class="act-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h13l-3-3"/><path d="M19 16H6l3 3"/><circle cx="5" cy="8" r="1.4" fill="currentColor"/><circle cx="19" cy="16" r="1.4" fill="currentColor"/></svg>'
+    cmd_patrol: '<svg class="act-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h13l-3-3"/><path d="M19 16H6l3 3"/><circle cx="5" cy="8" r="1.4" fill="currentColor"/><circle cx="19" cy="16" r="1.4" fill="currentColor"/></svg>',
+    // Separate military facility icons
+    pabrik_tank: '<svg class="act-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 19V9l5 3V9l5 3V7h8v12H3z"/><rect x="6" y="15" width="10" height="3" rx="1" fill="currentColor" fill-opacity="0.3"/><path d="M16 14.5h4.5"/></svg>',
+    pangkalan_udara: '<svg class="act-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19h18M5 19V11l7-4 7 4v8"/><path d="M12 10.5l1.2 2.5 3.2 1.2v1.2l-3.2-.6v2.2l-1.2-.4-1.2.4v-2.2l-3.2.6v-1.2l3.2-1.2L12 10.5z" fill="currentColor"/></svg>',
+    silo_roket: '<svg class="act-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16M7 20V11l5-8 5 8v9"/><path d="M9.5 14h5M12 7v7" stroke="#FF7B61" stroke-width="1.9"/></svg>',
+    // 3 Aircraft & 3 Rocket models
+    pesawat_tempur: '<svg class="act-icon" viewBox="0 0 24 24"><path d="M12 2l2.4 7 6.8 6.4-2.2 1.2-4.6-2.4v4.4l2.4 1.6v1.4L12 20.5l-4.8 1.1v-1.4l2.4-1.6v-4.4l-4.6 2.4-2.2-1.2L9.6 9 12 2z" fill="currentColor"/></svg>',
+    helikopter: '<svg class="act-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M12 6v3"/><ellipse cx="10.5" cy="13" rx="5.5" ry="3.4" fill="currentColor" fill-opacity="0.72"/><path d="M16 12.5h5v-3M6.5 18.5h8.5M8 16.2v2.3M13.5 16.2v2.3"/></svg>',
+    roket_balistik: '<svg class="act-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2.2l3.8 6.8v9.5l2.2 2.5h-12l2.2-2.5V9L12 2.2z" fill="currentColor" fill-opacity="0.82"/><path d="M10.5 10h3" stroke="#FFE066" stroke-width="1.8"/></svg>',
+    roket_anti: '<svg class="act-icon" viewBox="0 0 24 24"><rect x="3" y="15" width="16" height="4" rx="1.2" fill="currentColor"/><circle cx="6.5" cy="19.5" r="1.8" fill="currentColor"/><circle cx="14.5" cy="19.5" r="1.8" fill="currentColor"/><path d="M5.5 14l4.5-6.5M9.5 14l4.5-6.5M13.5 14l4.5-6.5" stroke="#FFE066" stroke-width="2.1" stroke-linecap="round"/></svg>',
+    // Palace worker shelter in/out icons
+    shelter_in: '<svg class="act-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-6 8 6v9H4v-9z" fill="currentColor" fill-opacity="0.18"/><path d="M12 17v-6M9 14l3 3 3-3"/></svg>',
+    shelter_out: '<svg class="act-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-6 8 6v9H4v-9z" fill="currentColor" fill-opacity="0.18"/><path d="M12 11v6M9 14l3-3 3 3"/></svg>'
   };
 
   function getUnitIconKey(unitType, weaponTier) {
@@ -301,57 +313,57 @@ KON.UI = (function () {
   function renderDockActions(force) {
     const wrap = document.getElementById('dock-actions');
     if (!wrap || !activeTab) return;
-    const pop = S.getPopulation();
-    const popFull = (pop.used + (pop.queued || 0)) >= pop.cap ? 1 : 0;
+    const pid = S.data.playerFactionId;
     const cmdMode = S.data.commandMode || '';
-    let sig = activeTab + '|' + S.data.buildMode + '|' + popFull + '|' + cmdMode + '|' +
-      S.data.factionTech.tembok + S.data.factionTech.senjata + S.data.factionTech.istana + '|';
-    if (activeTab === 'build') {
-      Object.values(C.BUILDINGS).forEach(b => { sig += (S.canAfford(b.cost) ? '1' : '0'); });
-    } else if (activeTab === 'train') {
-      Object.values(C.UNITS).forEach(u => {
-        sig += (S.canAfford(u.cost) ? '1' : '0') + (S.isUnitUnlocked(u.id).ok ? 'u' : 'l');
+    const wTier = S.data.factionTech.senjata;
+
+    const unitCounts = {};
+    let idleWorkers = 0;
+    if (activeTab === 'train') {
+      S.data.units.forEach(u => {
+        if (u.owner !== pid || u.hp <= 0 || u.inTransport || u.inHospital || u.inPalace) return;
+        unitCounts[u.type] = (unitCounts[u.type] || 0) + 1;
+        if (u.type === 'pekerja' && u.task === 'idle') idleWorkers++;
       });
+    }
+
+    let sig = activeTab + '|' + cmdMode + '|' + wTier + '|' + S.data.factionTech.istana + '|';
+    if (activeTab === 'train') {
+      sig += idleWorkers + '|';
+      Object.values(C.UNITS).forEach(u => { sig += (unitCounts[u.id] || 0) + ','; });
     } else if (activeTab === 'cmd') {
       sig += S.data.selectedUnitIds.length;
     }
+
+    wrap.classList.toggle('row-scroll', activeTab === 'train');
     if (force || sig !== lastDockSig) {
       lastDockSig = sig;
       wrap.innerHTML = '';
 
-      if (activeTab === 'build') {
-        Object.values(C.BUILDINGS).forEach(b => {
-          const affordable = S.canAfford(b.cost);
-          const btn = document.createElement('button');
-          btn.className = 'act-btn' +
-            (S.data.buildMode === b.id ? ' selected' : '') +
-            (!affordable ? ' disabled' : '');
-          btn.innerHTML = `${ICONS[b.icon] || ''}<span class="act-name">${b.short}</span><span class="act-cost">${costLabel(b.cost)}</span>`;
-          btn.onclick = () => {
-            if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('click'); }
-            const nextMode = S.data.buildMode === b.id ? null : b.id;
-            KON.Engine.setBuildMode(nextMode);
-            if (nextMode) closePopup();
-          };
-          wrap.appendChild(btn);
-        });
-      } else if (activeTab === 'train') {
-        const wTier = S.data.factionTech.senjata;
+      if (activeTab === 'train') {
+        // Armada: single horizontally scrollable row to inspect & jump camera to owned units!
         Object.values(C.UNITS).forEach(u => {
-          const unlock = S.isUnitUnlocked(u.id);
-          const affordable = S.canAfford(u.cost);
+          const cnt = unitCounts[u.id] || 0;
+          const isIdleW = u.id === 'pekerja' && idleWorkers > 0;
           const btn = document.createElement('button');
           btn.dataset.unitType = u.id;
-          btn.className = 'act-btn' +
-            (!unlock.ok ? ' locked' : (!affordable || popFull ? ' disabled' : ''));
-          const reqLvl = u.requiresTech && u.requiresTech.istana ? u.requiresTech.istana : 2;
-          const badge = !unlock.ok ? `<span class="act-lvl lock-badge">Lv.${reqLvl}</span>` : '';
-          const costTxt = !unlock.ok ? `Istana Lv.${reqLvl}` : costLabel(u.cost);
-          const dispShort = C.getUnitDisplayName(u.id, wTier).replace('Prajurit ', 'P.').replace('Penembak ', 'P.');
-          btn.innerHTML = `${badge}${ICONS[getUnitIconKey(u.id, wTier)] || ''}<span class="act-name">${dispShort}</span><span class="act-cost">${costTxt}</span>`;
+          btn.className = 'act-btn armada-btn' + (cnt === 0 ? ' disabled' : '') + (isIdleW ? ' idle-alert' : '');
+          const dispShort = C.getUnitDisplayName(u.id, wTier)
+            .replace('Prajurit ', 'P.')
+            .replace('Penembak ', 'P.')
+            .replace('Pesawat ', 'Psw ')
+            .replace('Peluncur ', 'P.');
+          const badgeHtml = isIdleW
+            ? `<span class="armada-count-badge idle" title="${idleWorkers} menganggur">${cnt}!</span>`
+            : (cnt > 0 ? `<span class="armada-count-badge">${cnt}</span>` : '');
+          btn.title = u.id === 'pekerja'
+            ? `Cari Pekerja (${cnt} total, ${idleWorkers} menganggur)`
+            : `Lompat ke ${dispShort} (${cnt})`;
+          btn.innerHTML = `${badgeHtml}${ICONS[getUnitIconKey(u.id, wTier)] || ''}<span class="act-name">${dispShort}</span><span class="act-cost">${cnt > 0 ? `${cnt} unit` : '—'}</span>`;
           btn.onclick = () => {
-            if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('click'); }
-            KON.Engine.trainUnit(u.id);
+            if (KON.Audio) KON.Audio.unlock();
+            if (u.id === 'pekerja') KON.Engine.focusNextWorker();
+            else KON.Engine.focusUnitType(u.id);
           };
           wrap.appendChild(btn);
         });
@@ -378,12 +390,34 @@ KON.UI = (function () {
         });
       }
     }
+  }
 
-    // Update live loading sweeps & queue badges in place without flicker
-    if (activeTab === 'train') {
-      const pid = S.data.playerFactionId;
-      wrap.querySelectorAll('.act-btn[data-unit-type]').forEach(btn => {
-        applyLoadingVisual(btn, S.getTotalUnitQueueInfo(pid, btn.dataset.unitType), false);
+  function renderWorkerBuildStrip(trainRow) {
+    const unlocked = Object.values(C.BUILDINGS).filter(b => S.isBuildingUnlocked(b.id).ok);
+    const sig = 'wbuild|' + S.data.buildMode + '|' +
+      S.data.factionTech.istana + '|' + S.data.factionTech.senjata + '|' + S.data.factionTech.tembok + '|' +
+      unlocked.map(b => b.id + (S.canAfford(b.cost) ? '1' : '0')).join('');
+    trainRow.classList.remove('hidden', 'market-custom', 'list-panel', 'palace-panel', 'hosp-panel');
+    trainRow.classList.add('row-scroll');
+    if (trainRow.dataset.sig !== sig) {
+      trainRow.dataset.sig = sig;
+      trainRow.innerHTML = '';
+      unlocked.forEach(b => {
+        const affordable = S.canAfford(b.cost);
+        const btn = document.createElement('button');
+        btn.className = 'sel-train-btn build-strip-btn' +
+          (S.data.buildMode === b.id ? ' active-rally' : '') +
+          (!affordable ? ' disabled' : '');
+        btn.title = `${b.name} (${costLabel(b.cost)})`;
+        btn.setAttribute('aria-label', `Bangun ${b.name}`);
+        btn.innerHTML = `${ICONS[b.icon] || ''}<span class="bs-name">${b.short}</span><span class="bs-cost">${costLabel(b.cost)}</span>`;
+        btn.onclick = ev => {
+          ev.stopPropagation();
+          if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('click'); }
+          const nextMode = S.data.buildMode === b.id ? null : b.id;
+          KON.Engine.setBuildMode(nextMode);
+        };
+        trainRow.appendChild(btn);
       });
     }
   }
@@ -423,10 +457,15 @@ KON.UI = (function () {
     const wpnLbl = C.TECHS.senjata.tiers[S.data.factionTech.senjata - 1].label;
     document.getElementById('tier-summary').textContent = `${eraLbl} · ${wpnLbl}`;
 
-    // Battle mood pulse on raid icon
+    // Battle mood pulse on raid icon + pulsing war alert button
     const raidBtn = document.getElementById('btn-raid');
     if (raidBtn && KON.Engine && KON.Engine.isUnderAttack) {
       raidBtn.classList.toggle('battle-active', KON.Engine.isUnderAttack() && !S.data.gameOver && !S.data.victory && S.data.started);
+    }
+    const alertBtn = document.getElementById('btn-battle-alert');
+    if (alertBtn) {
+      const showAlert = !!S.data.lastBattle && !S.data.gameOver && !S.data.victory && S.data.started;
+      alertBtn.classList.toggle('hidden', !showAlert);
     }
 
     // Refresh diplomacy modal if currently open
@@ -512,10 +551,15 @@ KON.UI = (function () {
 
     if (multiUnits.length > 1 && !S.data.buildMode && !S.data.gameOver && !S.data.victory && !isSetupOpen) {
       selChip.classList.remove('hidden');
+      const hasWorkers = multiUnits.some(u => u.type === 'pekerja');
       if (trainRow) {
-        trainRow.classList.add('hidden');
-        trainRow.classList.remove('market-custom', 'list-panel', 'palace-panel', 'hosp-panel');
-        trainRow.dataset.sig = '';
+        if (hasWorkers) {
+          renderWorkerBuildStrip(trainRow);
+        } else {
+          trainRow.classList.add('hidden');
+          trainRow.classList.remove('market-custom', 'list-panel', 'palace-panel', 'hosp-panel', 'row-scroll');
+          trainRow.dataset.sig = '';
+        }
       }
       if (demolishBtn) demolishBtn.classList.remove('hidden');
       const totalHp = multiUnits.reduce((sum, u) => sum + Math.max(0, u.hp), 0);
@@ -567,7 +611,7 @@ KON.UI = (function () {
                 : ent.isDoctor
                   ? `Mengobati kawan (${ent.healRate || 28} HP/dtk)`
                   : ent.type === 'pekerja'
-                    ? (ent.task === 'build' ? 'Membangun bangunan' : ent.task === 'hunt' ? 'Berburu hewan' : (ent.task === 'gather' || ent.task === 'return' ? 'Mengumpulkan SDA' : 'Ketuk pohon/sawah/emas/hewan'))
+                    ? (ent.task === 'build' ? 'Membangun bangunan' : ent.task === 'hunt' ? 'Berburu hewan' : (ent.task === 'gather' || ent.task === 'return' ? 'Mengumpulkan SDA' : 'Pilih bangunan di bawah untuk membangun'))
                     : ent.type === 'perahu_ikan'
                       ? (ent.task === 'gather' || ent.task === 'return' ? 'Menangkap ikan (tak habis)' : 'Ketuk titik ikan')
                       : ent.isTransport
@@ -575,7 +619,7 @@ KON.UI = (function () {
                         : ent.type === 'kapal_perang'
                           ? `Meriam ${ent.attack}`
                           : ent.isAir
-                            ? `Bom Area ${ent.attack}`
+                            ? `Serangan Udara ${ent.attack}`
                             : ent.isRocket
                               ? `Roket Area ${ent.attack}`
                               : (ent.type === 'pemanah' && (ent.tier || ownerWT) >= 5)
@@ -586,20 +630,26 @@ KON.UI = (function () {
             : (isBuildingSite
               ? `Proses ${buildPct}% — pilih pekerja & ketuk untuk percepat`
               : (isMine && ent.type === 'pendopo'
-              ? (palaceUpgradeOpen ? 'Pilih upgrade kerajaan' : 'Ketuk ↑ upgrade · Ketuk peta bendera')
+              ? (palaceUpgradeOpen ? 'Pilih upgrade kerajaan' : `Pertahanan aktif · Berlindung ${(ent.garrison || []).length}`)
               : isMine && ent.type === 'barak'
                 ? 'Ketuk peta untuk bendera pasukan'
-                : isMine && ent.type === 'dermaga'
-                  ? 'Armada sungai & laut'
-                  : ent.type === 'peternakan'
-                    ? `+${(C.BUILDINGS.peternakan.foodPerSec + (ent.level - 1) * 0.8).toFixed(1)} Pangan/dtk`
-                    : ent.type === 'supermarket'
-                      ? 'Pilih jumlah & tukar SDA'
-                      : ent.type === 'rumah_sakit'
-                        ? `Dirawat ${(ent.garrison || []).length}/${C.BUILDINGS.rumah_sakit.healCap || 6}`
-                        : ent.type === 'jembatan'
-                          ? 'Jembatan penyeberangan'
-                          : (ent.type === 'menara' ? (ent.level >= 5 ? 'Menara roket pertahanan' : 'Menara pertahanan') : 'Bangunan')));
+                : isMine && ent.type === 'pabrik_tank'
+                  ? 'Produksi Pelontar / Meriam / Tank'
+                  : isMine && ent.type === 'pangkalan_udara'
+                    ? '3 Model Armada Udara'
+                    : isMine && ent.type === 'silo_roket'
+                      ? '3 Model Peluncur Roket'
+                      : isMine && ent.type === 'dermaga'
+                        ? 'Armada sungai & laut'
+                        : ent.type === 'peternakan'
+                          ? `+${(C.BUILDINGS.peternakan.foodPerSec + (ent.level - 1) * 0.8).toFixed(1)} Pangan/dtk`
+                          : ent.type === 'supermarket'
+                            ? 'Pilih jumlah & tukar SDA'
+                            : ent.type === 'rumah_sakit'
+                              ? `Dirawat ${(ent.garrison || []).length}/${C.BUILDINGS.rumah_sakit.healCap || 6}`
+                              : ent.type === 'jembatan'
+                                ? 'Jembatan penyeberangan'
+                                : (ent.type === 'menara' ? (ent.level >= 5 ? 'Menara roket pertahanan' : 'Menara pertahanan') : 'Bangunan')));
 
         if (trainRow && sel.kind === 'building' && isBuildingSite) {
           trainRow.classList.add('hidden');
@@ -612,9 +662,10 @@ KON.UI = (function () {
             const l = ft[t.id];
             return l + (l < 7 && S.canAfford(t.tiers[l].cost) ? '1' : '0');
           }).join('');
-          const sig = 'palace|' + ent.id + '|' + popFull + '|' + (palaceUpgradeOpen ? 'U' : 'C') + '|' +
+          const shelteredCnt = (ent.garrison || []).length;
+          const sig = 'palace|' + ent.id + '|' + popFull + '|' + shelteredCnt + '|' + (palaceUpgradeOpen ? 'U' : 'C') + '|' +
             (S.canAfford(C.UNITS.pekerja.cost) ? '1' : '0') + '|' + techSig;
-          trainRow.classList.remove('hidden', 'market-custom', 'list-panel', 'hosp-panel');
+          trainRow.classList.remove('hidden', 'market-custom', 'list-panel', 'hosp-panel', 'row-scroll');
           trainRow.classList.add('palace-panel');
           if (trainRow.dataset.sig !== sig) {
             trainRow.dataset.sig = sig;
@@ -653,6 +704,33 @@ KON.UI = (function () {
               sync();
             };
             topRow.appendChild(upBtn);
+
+            // Shelter ALL workers inside Palace during war
+            const inBtn = document.createElement('button');
+            inBtn.className = 'sel-train-btn rally-btn';
+            inBtn.setAttribute('aria-label', 'Masukkan Semua Pekerja');
+            inBtn.title = 'Masukkan Semua Pekerja (berlindung)';
+            inBtn.innerHTML = ICONS.shelter_in;
+            inBtn.onclick = ev => {
+              ev.stopPropagation();
+              if (KON.Audio) { KON.Audio.unlock(); }
+              KON.Engine.shelterAllWorkers(ent.id);
+            };
+            topRow.appendChild(inBtn);
+
+            // Release ALL sheltered workers back to work
+            const outBtn = document.createElement('button');
+            outBtn.className = 'sel-train-btn rally-btn' + (shelteredCnt === 0 ? ' disabled' : '');
+            outBtn.disabled = shelteredCnt === 0;
+            outBtn.setAttribute('aria-label', 'Keluarkan Semua Pekerja');
+            outBtn.title = `Keluarkan Semua Pekerja (${shelteredCnt} di dalam)`;
+            outBtn.innerHTML = ICONS.shelter_out + (shelteredCnt > 0 ? `<span class="palace-shelter-badge">${shelteredCnt}</span>` : '');
+            outBtn.onclick = ev => {
+              ev.stopPropagation();
+              if (KON.Audio) { KON.Audio.unlock(); }
+              KON.Engine.releaseAllWorkers(ent.id);
+            };
+            topRow.appendChild(outBtn);
 
             trainRow.appendChild(topRow);
 
@@ -698,15 +776,21 @@ KON.UI = (function () {
           trainRow.querySelectorAll('.palace-upg-item[data-tech-id]').forEach(btn => {
             applyLoadingVisual(btn, S.getTechQueueInfo(btn.dataset.techId), true);
           });
-        } else if (trainRow && sel.kind === 'building' && isMine && (ent.type === 'barak' || ent.type === 'dermaga')) {
-          const trainList = ent.type === 'dermaga'
-            ? ['perahu_ikan', 'kapal_perang', 'kapal_angkut']
-            : ['tombak', 'pemanah', 'kavaleri', 'pelontar', 'pesawat', 'roket'];
+        } else if (trainRow && sel.kind === 'building' && isMine &&
+          (ent.type === 'barak' || ent.type === 'pabrik_tank' || ent.type === 'pangkalan_udara' || ent.type === 'silo_roket' || ent.type === 'dermaga')) {
+          const TRAIN_MAP = {
+            barak: ['tombak', 'pemanah', 'kavaleri'],
+            pabrik_tank: ['pelontar'],
+            pangkalan_udara: ['pesawat', 'pesawat_tempur', 'helikopter'],
+            silo_roket: ['roket', 'roket_balistik', 'roket_anti'],
+            dermaga: ['perahu_ikan', 'kapal_perang', 'kapal_angkut']
+          };
+          const trainList = TRAIN_MAP[ent.type] || [];
           const popFull = (pop.used + (pop.queued || 0)) >= pop.cap;
           const playerWT = S.data.factionTech.senjata;
           const sig = 'train|' + ent.id + '|' + popFull + '|' + S.data.factionTech.istana + '|' + playerWT + '|' +
             trainList.map(ut => (S.isUnitUnlocked(ut).ok ? 'u' : 'l') + (S.canAfford(C.UNITS[ut].cost) ? '1' : '0')).join('');
-          trainRow.classList.remove('hidden', 'market-custom', 'list-panel', 'palace-panel', 'hosp-panel');
+          trainRow.classList.remove('hidden', 'market-custom', 'list-panel', 'palace-panel', 'hosp-panel', 'row-scroll');
           if (trainRow.dataset.sig !== sig) {
             trainRow.dataset.sig = sig;
             trainRow.innerHTML = '';
@@ -1001,9 +1085,11 @@ KON.UI = (function () {
               }
             }
           }
+        } else if (trainRow && sel.kind === 'unit' && isMine && ent.type === 'pekerja') {
+          renderWorkerBuildStrip(trainRow);
         } else if (trainRow) {
           trainRow.classList.add('hidden');
-          trainRow.classList.remove('market-custom', 'list-panel', 'palace-panel', 'hosp-panel');
+          trainRow.classList.remove('market-custom', 'list-panel', 'palace-panel', 'hosp-panel', 'row-scroll');
           trainRow.dataset.sig = '';
         }
       } else {
@@ -1048,7 +1134,7 @@ KON.UI = (function () {
     if (activeTab === tab) { closePopup(); return; }
     activeTab = tab;
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-    if (title) title.textContent = tab === 'build' ? 'Bangun' : tab === 'train' ? 'Latih & Armada' : 'Perintah';
+    if (title) title.textContent = tab === 'train' ? 'Armada' : 'Perintah';
     if (popup) popup.classList.remove('hidden');
     renderDockActions(true);
   }
@@ -1178,6 +1264,13 @@ KON.UI = (function () {
       if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('click'); }
       KON.Engine.triggerRaidWave();
     });
+    const battleAlertBtn = document.getElementById('btn-battle-alert');
+    if (battleAlertBtn) {
+      battleAlertBtn.addEventListener('click', () => {
+        if (KON.Audio) { KON.Audio.unlock(); }
+        KON.Engine.jumpToBattle();
+      });
+    }
 
     const audioBtn = document.getElementById('btn-audio');
     if (audioBtn) {

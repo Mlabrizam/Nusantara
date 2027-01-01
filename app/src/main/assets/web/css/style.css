@@ -52,6 +52,7 @@ body.in-setup .build-bar,
 body.in-setup .res-strip,
 body.in-setup #btn-diplomacy,
 body.in-setup #btn-raid,
+body.in-setup #btn-battle-alert,
 body.in-setup #btn-chat {
   opacity: 0;
   pointer-events: none;
@@ -1068,8 +1069,117 @@ body.mode-rain .atmosphere-overlay {
   scrollbar-width: none;
 }
 
+.dock-actions.row-scroll,
+.sel-train-row.row-scroll {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  gap: 6px;
+  max-width: calc(100vw - 38px);
+  padding: 3px 2px 4px;
+  scrollbar-width: none;
+}
+
+.dock-actions.row-scroll::-webkit-scrollbar,
+.sel-train-row.row-scroll::-webkit-scrollbar {
+  display: none;
+}
+
 .dock-actions::-webkit-scrollbar {
   display: none;
+}
+
+/* Worker inline scrollable build strip */
+.sel-train-btn.build-strip-btn {
+  width: 60px;
+  min-width: 60px;
+  height: 56px;
+  padding: 4px 3px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  flex-shrink: 0;
+  background: rgba(255, 244, 224, 0.10);
+}
+
+.sel-train-btn.build-strip-btn svg {
+  width: 21px;
+  height: 21px;
+}
+
+.build-strip-btn .bs-name {
+  font-size: 8.5px;
+  font-weight: 800;
+  line-height: 1.05;
+  color: #FFF2D0;
+  white-space: nowrap;
+}
+
+.build-strip-btn .bs-cost {
+  font-size: 7.5px;
+  line-height: 1;
+  color: #E5D4B6;
+  white-space: nowrap;
+}
+
+/* Armada unit count badge & idle worker alert */
+.armada-count-badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: rgba(54, 146, 98, 0.92);
+  color: #FFFFFF;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 16px;
+  text-align: center;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  z-index: 4;
+}
+
+.armada-count-badge.idle {
+  background: rgba(224, 90, 71, 0.96);
+  border-color: #FFE58A;
+  animation: battlePulse 1.1s ease-in-out infinite;
+}
+
+.act-btn.armada-btn.idle-alert {
+  border-color: #FFD166;
+  background: rgba(184, 82, 57, 0.28);
+}
+
+.palace-shelter-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #FFE066;
+  color: #1A1208;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 16px;
+  text-align: center;
+  border: 1.5px solid #FFFFFF;
+}
+
+/* Pulsing war alert icon in top bar */
+.icon-toggle.battle-alert {
+  background: rgba(196, 36, 26, 0.72);
+  border-color: #FFE066;
+  color: #FFE88A;
+  animation: battlePulse 0.8s ease-in-out infinite;
 }
 
 .act-btn {

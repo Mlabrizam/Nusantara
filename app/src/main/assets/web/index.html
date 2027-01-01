@@ -53,6 +53,12 @@
       <button id="btn-raid" class="icon-toggle accent" aria-label="Picu Serangan Uji" title="Picu Serbuan Musuh">
         <svg viewBox="0 0 24 24"><path d="M14.5 4l5.5 5.5-10 10-4-4 10-10zM5 19l2-2M4 15l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
       </button>
+      <button id="btn-battle-alert" class="icon-toggle battle-alert hidden" aria-label="Lokasi Perang" title="Lompat ke Lokasi Pertempuran">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3L2.5 20h19L12 3z" fill="currentColor" fill-opacity="0.22"/>
+          <path d="M12 9v5M12 17h.01"/>
+        </svg>
+      </button>
       <button id="btn-audio" class="icon-toggle" aria-label="Suara Musik" title="Mute / Unmute Audio">
         <svg id="ic-audio-on" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
         <svg id="ic-audio-off" class="hidden" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor" opacity="0.65"/><path d="M16 9l5 6M21 9l-5 6" stroke="#EE7A6A" stroke-width="2" stroke-linecap="round"/></svg>
@@ -150,8 +156,7 @@
       <div id="dock-actions" class="dock-actions"></div>
     </div>
     <div class="dock-tabs">
-      <button class="tab-btn" data-tab="build">Bangun</button>
-      <button class="tab-btn" data-tab="train">Latih</button>
+      <button class="tab-btn" data-tab="train">Armada</button>
       <button class="tab-btn tab-icon-btn" data-tab="cmd" aria-label="Perintah Pasukan" title="Perintah Pasukan">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M5 3v18"/>

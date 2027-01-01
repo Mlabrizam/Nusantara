@@ -400,6 +400,98 @@ KON.Models = (function () {
 
       grp.userData.hpBar = createHpBar(2.2, 3.0);
       grp.add(grp.userData.hpBar);
+    } else if (type === 'pabrik_tank') {
+      // Pabrik Tank (Heavy Armored Vehicle Factory)
+      const base = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.24, 3.2), mats.andesiteDark);
+      base.position.y = 0.12;
+      const mainMat = lv >= 7 ? mats.quantumWhite : lv >= 5 ? mats.darkSteel : mats.andesite;
+      const hall = new THREE.Mesh(new THREE.BoxGeometry(2.95, 1.42, 2.35), mainMat);
+      hall.position.set(0, 0.94, -0.15);
+      hall.castShadow = true;
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.22, 2.55), lv >= 6 ? mats.plasmaCyan : kMats.cloth);
+      roof.position.set(0, 1.72, -0.15);
+      const bay = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.05, 0.18), mats.tireBlack);
+      bay.position.set(0, 0.72, 1.05);
+      const ramp = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.10, 0.75), mats.darkSteel);
+      ramp.position.set(0, 0.22, 1.38);
+      // Twin smokestacks
+      [-1.05, -0.58].forEach(sx => {
+        const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 1.35, 6), mats.darkSteel);
+        stack.position.set(sx, 2.28, -0.78);
+        grp.add(stack);
+      });
+      const fpole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 2.5, 5), mats.darkSteel);
+      fpole.position.set(1.25, 1.35, 1.15);
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.45), bannerMat);
+      flag.position.set(1.56, 2.28, 1.15);
+      grp.add(base, hall, roof, bay, ramp, fpole, flag);
+      const t = createTorch(-1.35, 0.3, 1.25);
+      grp.add(t);
+      torches.push(t);
+      grp.userData.hpBar = createHpBar(2.3, 3.1);
+      grp.add(grp.userData.hpBar);
+    } else if (type === 'pangkalan_udara') {
+      // Pangkalan Udara (Airbase Hangar + Helipad + Control Tower)
+      const tarmac = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.20, 3.7), mats.andesiteDark);
+      tarmac.position.y = 0.10;
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.04, 0.24), mats.goldBright);
+      stripe.position.set(0, 0.21, 1.18);
+      const hMat = lv >= 7 ? mats.quantumWhite : mats.darkSteel;
+      const hangar = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.24, 2.3, 10, 1, false, 0, Math.PI), hMat);
+      hangar.rotation.z = Math.PI / 2;
+      hangar.position.set(-0.35, 0.22, -0.45);
+      hangar.castShadow = true;
+      const door = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.85, 0.16), mats.tireBlack);
+      door.position.set(-0.35, 0.64, 0.62);
+      // Control Tower with glowing glass & spinning radar
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(0.74, 2.15, 0.74), hMat);
+      tower.position.set(1.22, 1.25, -0.78);
+      tower.castShadow = true;
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.42, 1.06), mats.glassBlue);
+      deck.position.set(1.22, 2.48, -0.78);
+      const radar = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.10, 0.14), lv >= 7 ? mats.plasmaLime : mats.plasmaCyan);
+      radar.name = 'finial';
+      radar.position.set(1.22, 2.86, -0.78);
+      const padRing = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.70, 16), new THREE.MeshBasicMaterial({ color: 0xF5D063, side: THREE.DoubleSide }));
+      padRing.rotation.x = -Math.PI / 2;
+      padRing.position.set(0.95, 0.23, 0.92);
+      grp.add(tarmac, stripe, hangar, door, tower, deck, radar, padRing);
+      const t = createTorch(-1.45, 0.25, 1.35);
+      grp.add(t);
+      torches.push(t);
+      grp.userData.hpBar = createHpBar(2.4, 3.35);
+      grp.add(grp.userData.hpBar);
+    } else if (type === 'silo_roket') {
+      // Gedung Roket (Missile Silo & Gantry Launch Base)
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(3.55, 0.28, 3.55), mats.andesiteDark);
+      pad.position.y = 0.14;
+      const bunker = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.95, 1.55), lv >= 7 ? mats.quantumWhite : mats.darkSteel);
+      bunker.position.set(0, 0.74, -0.72);
+      bunker.castShadow = true;
+      const accentStripe = new THREE.Mesh(new THREE.BoxGeometry(2.92, 0.16, 1.62), mats.rocketRed);
+      accentStripe.position.set(0, 1.02, -0.72);
+      // Twin upright silo collars + standing missiles ready for launch
+      [-0.78, 0.78].forEach((sx, idx) => {
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.68, 0.34, 8), mats.darkSteel);
+        ring.position.set(sx, 0.42, 0.68);
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.24, idx === 0 ? 2.15 : 1.75, 6), mats.quantumWhite);
+        body.position.set(sx, idx === 0 ? 1.48 : 1.28, 0.68);
+        body.castShadow = true;
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.56, 6), lv >= 7 ? mats.plasmaLime : mats.rocketRed);
+        cone.position.set(sx, idx === 0 ? 2.82 : 2.42, 0.68);
+        grp.add(ring, body, cone);
+      });
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 2.55, 5), mats.darkSteel);
+      mast.position.set(0, 1.55, 0.18);
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 5), lv >= 7 ? mats.plasmaLime : mats.rocketRed);
+      beacon.name = 'finial';
+      beacon.position.set(0, 2.92, 0.18);
+      grp.add(pad, bunker, accentStripe, mast, beacon);
+      const t = createTorch(-1.45, 0.35, 1.35);
+      grp.add(t);
+      torches.push(t);
+      grp.userData.hpBar = createHpBar(2.4, 3.45);
+      grp.add(grp.userData.hpBar);
     } else if (type === 'dermaga') {
       const platform = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.22, 1.88), lv >= 5 ? mats.darkSteel : lv >= 3 ? mats.andesite : mats.teakLight);
       platform.position.y = 0.20;
@@ -929,8 +1021,69 @@ KON.Models = (function () {
       bodyRoot.add(fuse, nose, canopy, wings, tailWing, fin);
       grp.userData.hpBar = createHpBar(1.5, 1.35);
       grp.add(grp.userData.hpBar);
+    } else if (type === 'pesawat_tempur') {
+      // Sleek Delta-Wing Fighter Jet (Jet Tempur)
+      const hullMat = weaponTier >= 7 ? mats.quantumWhite : mats.darkSteel;
+      const fuse = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 2.45, 6), hullMat);
+      fuse.rotation.x = Math.PI / 2;
+      fuse.position.y = 0.2;
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.85, 6), kMats.cloth);
+      nose.rotation.x = Math.PI / 2;
+      nose.position.set(0, 0.2, 1.62);
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 0.66), mats.plasmaCyan);
+      canopy.position.set(0, 0.36, 0.56);
+      const deltaGeo = new THREE.ConeGeometry(1.38, 1.55, 3);
+      deltaGeo.rotateX(Math.PI / 2);
+      deltaGeo.scale(1.1, 0.08, 1);
+      const delta = new THREE.Mesh(deltaGeo, kMats.cloth);
+      delta.position.set(0, 0.18, -0.15);
+      const finL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.48, 0.52), kMats.banner);
+      finL.position.set(-0.24, 0.46, -0.88);
+      finL.rotation.z = 0.24;
+      const finR = finL.clone(); finR.position.x = 0.24; finR.rotation.z = -0.24;
+      const burn = new THREE.Mesh(new THREE.SphereGeometry(0.13, 6, 5), mats.jetGlow);
+      burn.position.set(0, 0.2, -1.28);
+      bodyRoot.add(fuse, nose, canopy, delta, finL, finR, burn);
+      grp.userData.hpBar = createHpBar(1.35, 1.25);
+      grp.add(grp.userData.hpBar);
+    } else if (type === 'helikopter') {
+      // Combat Gunship Helicopter (Helikopter Tempur)
+      const hullMat = weaponTier >= 7 ? mats.quantumWhite : mats.olive;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.58, 1.68), hullMat);
+      body.position.set(0, 0.32, 0.08);
+      const nose = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.38, 0.55), mats.glassBlue);
+      nose.position.set(0, 0.30, 1.05);
+      const boom = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.20, 1.55), mats.darkSteel);
+      boom.position.set(0, 0.38, -1.42);
+      const tailFin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, 0.34), kMats.banner);
+      tailFin.position.set(0, 0.60, -2.06);
+      const stubW = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.10, 0.34), kMats.cloth);
+      stubW.position.set(0, 0.24, 0.12);
+      [-0.78, 0.78].forEach(px => {
+        const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.58, 6), mats.rocketRed);
+        pod.rotation.x = Math.PI / 2;
+        pod.position.set(px, 0.16, 0.16);
+        bodyRoot.add(pod);
+      });
+      const skidL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, 1.55), mats.darkSteel);
+      skidL.position.set(-0.38, 0.0, 0.10);
+      const skidR = skidL.clone(); skidR.position.x = 0.38;
+      // Spinning main rotor & tail rotor!
+      const rotorGrp = new THREE.Group();
+      rotorGrp.position.set(0, 0.78, 0.08);
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.24, 5), mats.darkSteel);
+      mast.position.y = -0.10;
+      const bladeA = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.04, 0.18), mats.tireBlack);
+      const bladeB = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 3.25), mats.tireBlack);
+      rotorGrp.add(mast, bladeA, bladeB);
+      const tailRotor = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.68, 0.10), mats.tireBlack);
+      tailRotor.position.set(0.12, 0.62, -2.08);
+      bodyRoot.add(body, nose, boom, tailFin, stubW, skidL, skidR, rotorGrp, tailRotor);
+      grp.userData.rotors = [rotorGrp, tailRotor];
+      grp.userData.hpBar = createHpBar(1.5, 1.55);
+      grp.add(grp.userData.hpBar);
     } else if (type === 'roket') {
-      // Futuristik Mobile Rocket Artillery Launcher (Lv.6)
+      // Futuristik Mobile Rocket Artillery Launcher (MLRS Lv.6)
       const hull = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.48, 2.05), mats.darkSteel);
       hull.position.y = 0.52;
       const cab = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.44, 0.72), kMats.cloth);
@@ -963,6 +1116,64 @@ KON.Models = (function () {
       });
       bodyRoot.add(hull, cab, glass, weaponPivot);
       grp.userData.hpBar = createHpBar(1.6, 2.35);
+      grp.add(grp.userData.hpBar);
+    } else if (type === 'roket_balistik') {
+      // Heavy Long-Range Ballistic Missile Launcher (Rudal Balistik)
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.56, 2.55), mats.andesiteDark);
+      hull.position.y = 0.56;
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.48, 0.72), kMats.cloth);
+      cab.position.set(0, 0.96, 0.88);
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.24, 0.08), mats.plasmaCyan);
+      glass.position.set(0, 1.02, 1.24);
+      const wRadius = 0.38;
+      const wheels = [];
+      [-0.86, 0.86].forEach(wx => {
+        [0.85, 0, -0.85].forEach(wz => {
+          const w = createWheel(wRadius, 0.20);
+          w.position.set(wx, wRadius, wz);
+          grp.add(w);
+          wheels.push(w);
+        });
+      });
+      siegeWheels = wheels;
+      weaponPivot.position.set(0, 1.05, -0.35);
+      const cradle = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.24, 2.15), mats.darkSteel);
+      cradle.rotation.x = -0.58;
+      const missile = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 2.55, 8), mats.quantumWhite);
+      missile.rotation.x = Math.PI / 2 - 0.58;
+      missile.position.set(0, 0.46, 0.15);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.30, 0.72, 8), weaponTier >= 7 ? mats.plasmaLime : mats.rocketRed);
+      tip.rotation.x = Math.PI / 2 - 0.58;
+      tip.position.set(0, 1.25, 1.15);
+      weaponPivot.add(cradle, missile, tip);
+      bodyRoot.add(hull, cab, glass, weaponPivot);
+      grp.userData.hpBar = createHpBar(1.85, 3.1);
+      grp.add(grp.userData.hpBar);
+    } else if (type === 'roket_anti') {
+      // Fast Tactical Twin-Pod Rocket Buggy (Roket Cepat)
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.38, 1.65), kMats.cloth);
+      hull.position.y = 0.46;
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.26, 0.55), mats.darkSteel);
+      hood.position.set(0, 0.66, 0.45);
+      const wRadius = 0.30;
+      const wFL = createWheel(wRadius, 0.16); wFL.position.set(-0.58, wRadius, 0.52);
+      const wFR = createWheel(wRadius, 0.16); wFR.position.set(0.58, wRadius, 0.52);
+      const wBL = createWheel(wRadius, 0.16); wBL.position.set(-0.58, wRadius, -0.52);
+      const wBR = createWheel(wRadius, 0.16); wBR.position.set(0.58, wRadius, -0.52);
+      grp.add(wFL, wFR, wBL, wBR);
+      siegeWheels = [wFL, wFR, wBL, wBR];
+      weaponPivot.position.set(0, 0.86, -0.22);
+      [-0.24, 0.24].forEach(rx => {
+        const pod = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.30, 0.92), mats.olive);
+        pod.rotation.x = -0.24;
+        pod.position.set(rx, 0.08, 0.08);
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.28, 6), mats.plasmaCyan);
+        nose.rotation.x = Math.PI / 2 - 0.24;
+        nose.position.set(rx, 0.20, 0.60);
+        weaponPivot.add(pod, nose);
+      });
+      bodyRoot.add(hull, hood, weaponPivot);
+      grp.userData.hpBar = createHpBar(1.35, 1.95);
       grp.add(grp.userData.hpBar);
     } else if (type === 'pelontar' && weaponTier >= 5) {
       // Modern Battle Tank (replaces cannon/catapult at Lv.5+)
@@ -1365,7 +1576,7 @@ KON.Models = (function () {
       grp.add(grp.userData.hpBar);
     }
 
-    const ringScale = (type === 'kapal_perang' || type === 'kapal_angkut') ? 2.4 : (type === 'perahu_ikan' || type === 'pelontar' || type === 'roket' || type === 'pesawat') ? 1.85 : 1.0;
+    const ringScale = (type === 'kapal_perang' || type === 'kapal_angkut') ? 2.4 : (type === 'perahu_ikan' || type === 'pelontar' || type === 'roket' || type === 'roket_balistik' || type === 'roket_anti' || type === 'pesawat' || type === 'pesawat_tempur' || type === 'helikopter') ? 1.85 : 1.0;
     const teamRingGeo = new THREE.RingGeometry(0.34 * ringScale, 0.42 * ringScale, 20);
     teamRingGeo.rotateX(-Math.PI / 2);
     const teamRing = new THREE.Mesh(

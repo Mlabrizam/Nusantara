@@ -157,6 +157,249 @@ KON.Audio = (function () {
     play(key, gain);
   }
 
+  // ---- Lightweight WebAudio Synthesizer (Era sounds, "aaaah" death, selection-scoped engines) ----
+  let ctx = null;
+  let noiseBuf = null;
+  let ambNodes = null; // { motorGain, airGain, tankGain, rotorLfo }
+  let lastVoiceAck = 0;
+  let lastScream = 0;
+  let lastEraPing = 0;
+
+  function ensureCtx() {
+    if (muted) return null;
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      try {
+        ctx = new AC();
+        // Pre-build 1s white noise buffer for jet/rotor/steam effects
+        noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+        const data = noiseBuf.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      } catch (_) { return null; }
+    }
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    return ctx;
+  }
+
+  function ensureAmbNodes() {
+    const c = ensureCtx();
+    if (!c) return null;
+    if (ambNodes) return ambNodes;
+    try {
+      // Motorcycle engine hum (sawtooth low-pass)
+      const motorOsc = c.createOscillator();
+      motorOsc.type = 'sawtooth';
+      motorOsc.frequency.value = 68;
+      const motorFilt = c.createBiquadFilter();
+      motorFilt.type = 'lowpass';
+      motorFilt.frequency.value = 210;
+      const motorGain = c.createGain();
+      motorGain.gain.value = 0;
+      motorOsc.connect(motorFilt);
+      motorFilt.connect(motorGain);
+      motorGain.connect(c.destination);
+      motorOsc.start();
+
+      // Aircraft jet/rotor filtered noise
+      const airSrc = c.createBufferSource();
+      airSrc.buffer = noiseBuf;
+      airSrc.loop = true;
+      const airFilt = c.createBiquadFilter();
+      airFilt.type = 'bandpass';
+      airFilt.frequency.value = 540;
+      airFilt.Q.value = 0.9;
+      const airGain = c.createGain();
+      airGain.gain.value = 0;
+      airSrc.connect(airFilt);
+      airFilt.connect(airGain);
+      airGain.connect(c.destination);
+      airSrc.start();
+
+      // Tank/Rocket heavy diesel rumble
+      const tankOsc = c.createOscillator();
+      tankOsc.type = 'triangle';
+      tankOsc.frequency.value = 46;
+      const tankFilt = c.createBiquadFilter();
+      tankFilt.type = 'lowpass';
+      tankFilt.frequency.value = 140;
+      const tankGain = c.createGain();
+      tankGain.gain.value = 0;
+      tankOsc.connect(tankFilt);
+      tankFilt.connect(tankGain);
+      tankGain.connect(c.destination);
+      tankOsc.start();
+
+      ambNodes = { motorGain, motorOsc, airGain, airFilt, tankGain, tankOsc };
+    } catch (_) { return null; }
+    return ambNodes;
+  }
+
+  // Only selected unit classes emit ambient engine sounds (prevents noise!)
+  function updateSelectedAmbient(flags) {
+    if (muted || !unlocked) {
+      if (ambNodes && ctx) {
+        const t = ctx.currentTime;
+        ambNodes.motorGain.gain.setTargetAtTime(0, t, 0.08);
+        ambNodes.airGain.gain.setTargetAtTime(0, t, 0.08);
+        ambNodes.tankGain.gain.setTargetAtTime(0, t, 0.08);
+      }
+      return;
+    }
+    const f = flags || {};
+    const any = !!(f.motor || f.air || f.tank);
+    if (!any && !ambNodes) return;
+    const n = ensureAmbNodes();
+    if (!n || !ctx) return;
+    const t = ctx.currentTime;
+    n.motorGain.gain.setTargetAtTime(f.motor ? (f.motorMoving ? 0.075 : 0.038) : 0, t, 0.09);
+    n.motorOsc.frequency.setTargetAtTime(f.motorMoving ? 96 : 64, t, 0.12);
+    n.airGain.gain.setTargetAtTime(f.air ? (f.heliOnly ? 0.07 : 0.085) : 0, t, 0.1);
+    n.airFilt.frequency.setTargetAtTime(f.heliOnly ? 320 : 620, t, 0.15);
+    n.tankGain.gain.setTargetAtTime(f.tank ? (f.tankMoving ? 0.09 : 0.04) : 0, t, 0.1);
+  }
+
+  function playDeathScream(worldX, worldZ, cameraTarget) {
+    if (muted) return;
+    const now = performance.now();
+    if (now - lastScream < 280) return;
+    let gainScale = 1.0;
+    if (cameraTarget && worldX !== undefined) {
+      const dist = Math.hypot(worldX - cameraTarget.x, worldZ - cameraTarget.z);
+      if (dist > 34) return;
+      gainScale = Math.max(0.18, Math.pow(1 - dist / 34, 1.2));
+    }
+    const c = ensureCtx();
+    if (!c) return;
+    lastScream = now;
+    try {
+      const t = c.currentTime;
+      // Vocal "aaaah" falling formant synth
+      const osc = c.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(240 + Math.random() * 65, t);
+      osc.frequency.exponentialRampToValueAtTime(125, t + 0.56);
+
+      const f1 = c.createBiquadFilter();
+      f1.type = 'bandpass';
+      f1.Q.value = 3.2;
+      f1.frequency.setValueAtTime(760, t);
+      f1.frequency.exponentialRampToValueAtTime(480, t + 0.54);
+
+      const f2 = c.createBiquadFilter();
+      f2.type = 'bandpass';
+      f2.Q.value = 3.5;
+      f2.frequency.setValueAtTime(1240, t);
+      f2.frequency.exponentialRampToValueAtTime(860, t + 0.54);
+
+      const env = c.createGain();
+      env.gain.setValueAtTime(0.001, t);
+      env.gain.linearRampToValueAtTime(0.14 * gainScale, t + 0.06);
+      env.gain.exponentialRampToValueAtTime(0.001, t + 0.62);
+
+      osc.connect(f1);
+      osc.connect(f2);
+      f1.connect(env);
+      f2.connect(env);
+      env.connect(c.destination);
+      osc.start(t);
+      osc.stop(t + 0.64);
+    } catch (_) {}
+  }
+
+  function playVoiceAck() {
+    if (muted) return;
+    const now = performance.now();
+    if (now - lastVoiceAck < 850) return;
+    lastVoiceAck = now;
+    // Crisp confirmation chirp via WebAudio so feedback is instant even before TTS fires
+    const c = ensureCtx();
+    if (c) {
+      try {
+        const t = c.currentTime;
+        const osc = c.createOscillator();
+        const g = c.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(520, t);
+        osc.frequency.exponentialRampToValueAtTime(740, t + 0.09);
+        g.gain.setValueAtTime(0.08, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+        osc.connect(g); g.connect(c.destination);
+        osc.start(t); osc.stop(t + 0.13);
+      } catch (_) {}
+    }
+    // Speak "Siap bos" using Indonesian SpeechSynthesis if supported on device
+    try {
+      if ('speechSynthesis' in window && window.speechSynthesis) {
+        window.speechSynthesis.cancel();
+        const utt = new SpeechSynthesisUtterance('Siap bos');
+        utt.lang = 'id-ID';
+        utt.rate = 1.12;
+        utt.pitch = 0.96;
+        utt.volume = 0.72;
+        window.speechSynthesis.speak(utt);
+      }
+    } catch (_) {}
+  }
+
+  // Era-adaptive weapon/unit sound (laser/plasma at Lv.6-7, motor rev, rifle, rocket whoosh)
+  function playEraSfx(kind, gainScale) {
+    if (muted) return;
+    const now = performance.now();
+    if (now - lastEraPing < 75) return;
+    const c = ensureCtx();
+    if (!c) return;
+    lastEraPing = now;
+    const s = Math.max(0.08, Math.min(1, gainScale === undefined ? 1 : gainScale));
+    try {
+      const t = c.currentTime;
+      if (kind === 'plasma') {
+        const osc = c.createOscillator();
+        const g = c.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1180, t);
+        osc.frequency.exponentialRampToValueAtTime(220, t + 0.16);
+        g.gain.setValueAtTime(0.11 * s, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+        osc.connect(g); g.connect(c.destination);
+        osc.start(t); osc.stop(t + 0.19);
+      } else if (kind === 'rocket') {
+        const src = c.createBufferSource();
+        src.buffer = noiseBuf;
+        const filt = c.createBiquadFilter();
+        filt.type = 'bandpass';
+        filt.frequency.setValueAtTime(920, t);
+        filt.frequency.exponentialRampToValueAtTime(260, t + 0.34);
+        const g = c.createGain();
+        g.gain.setValueAtTime(0.16 * s, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+        src.connect(filt); filt.connect(g); g.connect(c.destination);
+        src.start(t); src.stop(t + 0.38);
+      } else if (kind === 'rifle') {
+        const src = c.createBufferSource();
+        src.buffer = noiseBuf;
+        const filt = c.createBiquadFilter();
+        filt.type = 'highpass';
+        filt.frequency.value = 1200;
+        const g = c.createGain();
+        g.gain.setValueAtTime(0.12 * s, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+        src.connect(filt); filt.connect(g); g.connect(c.destination);
+        src.start(t); src.stop(t + 0.10);
+      } else if (kind === 'motor') {
+        const osc = c.createOscillator();
+        const g = c.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(75, t);
+        osc.frequency.exponentialRampToValueAtTime(145, t + 0.18);
+        g.gain.setValueAtTime(0.07 * s, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+        osc.connect(g); g.connect(c.destination);
+        osc.start(t); osc.stop(t + 0.23);
+      }
+    } catch (_) {}
+  }
+
   return {
     init,
     unlock,
@@ -165,6 +408,10 @@ KON.Audio = (function () {
     getMood: () => currentMood,
     isMuted: () => muted,
     play,
-    playSpatial
+    playSpatial,
+    updateSelectedAmbient,
+    playDeathScream,
+    playVoiceAck,
+    playEraSfx
   };
 })();

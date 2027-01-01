@@ -52,6 +52,9 @@ KON.Engine = (function () {
   let combatMoodTimer = 0;
   let isUnderAttack = false;
   let aiTickTimer = 0;
+  let tapStreak = { count: 0, time: 0, unitType: null };
+  let armadaCycleIdx = {};
+  let battleMarker = null;
 
   let onUiSync = null;
   let onToast = null;
@@ -353,7 +356,7 @@ KON.Engine = (function () {
     S.data.units.forEach(u => {
       const m = unitMeshes.get(u.id);
       if (!m) return;
-      if (u.inTransport || u.inHospital) {
+      if (u.inTransport || u.inHospital || u.inPalace) {
         m.visible = false;
         return;
       }
@@ -739,6 +742,21 @@ KON.Engine = (function () {
     cmdPing = new THREE.Mesh(pingGeo, new THREE.MeshBasicMaterial({ color: 0x7FE07F, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
     cmdPing.visible = false;
     scene.add(cmdPing);
+
+    // Pulsing 3D war-alert marker shown at S.data.lastBattle
+    battleMarker = new THREE.Group();
+    const bmOuterGeo = new THREE.RingGeometry(1.5, 2.05, 28);
+    bmOuterGeo.rotateX(-Math.PI / 2);
+    const bmOuter = new THREE.Mesh(bmOuterGeo, new THREE.MeshBasicMaterial({ color: 0xFF4B3A, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+    const bmInnerGeo = new THREE.RingGeometry(0.45, 0.72, 20);
+    bmInnerGeo.rotateX(-Math.PI / 2);
+    const bmInner = new THREE.Mesh(bmInnerGeo, new THREE.MeshBasicMaterial({ color: 0xFFD966, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false }));
+    battleMarker.add(bmOuter);
+    battleMarker.add(bmInner);
+    battleMarker.userData.outer = bmOuter;
+    battleMarker.userData.inner = bmInner;
+    battleMarker.visible = false;
+    scene.add(battleMarker);
   }
 
   function showCursorAt(x, z) {
@@ -893,6 +911,13 @@ KON.Engine = (function () {
   }
 
   function setBuildMode(type) {
+    if (type) {
+      const check = S.isBuildingUnlocked(type);
+      if (!check.ok) {
+        if (onToast) onToast(check.reason || 'Bangunan masih terkunci');
+        return;
+      }
+    }
     S.data.buildMode = type || null;
     if (type && S.data.selectMode) {
       S.data.selectMode = false;
@@ -903,6 +928,11 @@ KON.Engine = (function () {
     gridLines.material.opacity = type ? 0.30 : 0.08;
 
     if (type) {
+      // Remember selected workers so they immediately construct this building!
+      const selWorkers = getSelectedPlayerUnits().filter(u => u.type === 'pekerja' && !u.inTransport && !u.inHospital && !u.inPalace);
+      if (selWorkers.length > 0) {
+        S.data.pendingBuilderIds = selWorkers.map(w => w.id);
+      }
       ghostType = type;
       const preview = M.createBuildingMesh(type, S.data.playerFactionId, S.getBuildingTier(type));
       ghostMat = new THREE.MeshStandardMaterial({ color: 0x62C96B, transparent: true, opacity: 0.48, roughness: 0.5 });
@@ -914,6 +944,8 @@ KON.Engine = (function () {
       ghostMesh = preview;
       updateGhostAt(S.data.ghostTile.gx, S.data.ghostTile.gz);
       if (type === 'dermaga' && onToast) onToast('Letakkan Dermaga di tepi sungai!');
+    } else {
+      S.data.pendingBuilderIds = [];
     }
     if (onUiSync) onUiSync();
   }
@@ -1139,6 +1171,14 @@ KON.Engine = (function () {
       const hpMult = 1 + (waveLevel - 1) * 0.1 + (playerEra - 1) * 0.14;
       const atkMult = 1 + (waveLevel - 1) * 0.08 + (playerEra - 1) * 0.1;
       const pool = waveLevel >= 3 ? ['tombak', 'pemanah', 'kavaleri'] : ['tombak', 'pemanah'];
+      const hostileTargets = S.data.buildings.filter(b => b.hp > 0 && S.isHostile(b.owner, kid));
+      const hostileOwners = [...new Set(hostileTargets.map(b => b.owner))];
+      let chosenTarget = null;
+      if (hostileOwners.length > 0) {
+        const pickedOwner = hostileOwners[Math.floor(Math.random() * hostileOwners.length)];
+        const ownerBuildings = hostileTargets.filter(b => b.owner === pickedOwner);
+        chosenTarget = ownerBuildings.find(b => b.type === 'pendopo') || ownerBuildings[0];
+      }
       for (let i = 0; i < count; i++) {
         const ang = Math.random() * Math.PI * 2;
         const sx = base.x + Math.cos(ang) * 3.5;
@@ -1148,6 +1188,7 @@ KON.Engine = (function () {
         u.hp = u.maxHp;
         u.attack = Math.round(u.attack * atkMult);
         u.task = 'attack';
+        if (chosenTarget) u.targetId = chosenTarget.id;
         spawnUnitMesh(u);
       }
     });
@@ -1167,8 +1208,10 @@ KON.Engine = (function () {
       dmg = Math.max(2, rawDmg * (1 - S.getPlayerArmor()));
     }
     target.hp -= dmg;
+    target._lastAttacker = attackerOwner;
     if (target.owner === S.data.playerFactionId || attackerOwner === S.data.playerFactionId) {
       combatMoodTimer = 7.5;
+      S.data.lastBattle = { x: target.x, z: target.z, timer: 8.5 };
     }
   }
 
@@ -1207,30 +1250,45 @@ KON.Engine = (function () {
         updateFogVisuals();
         FX.spawnCombatEffect('build_dust', { x: b.x, y: b.y + 0.2, z: b.z });
         const ownerId = msg.playerId || S.data.playerFactionId;
-        // Auto-assign nearest available worker (prefer idle, else closest non-building worker)
-        let chosenWorker = null;
-        let bestScore = Infinity;
-        for (let wi = 0; wi < S.data.units.length; wi++) {
-          const wu = S.data.units[wi];
-          if (wu.owner !== ownerId || wu.type !== 'pekerja' || wu.hp <= 0 || wu.inTransport || wu.inHospital) continue;
-          const d = Math.hypot(wu.x - b.x, wu.z - b.z);
-          const idleBonus = wu.task === 'idle' ? -1000 : (wu.task === 'build' ? 500 : 0);
-          if (d + idleBonus < bestScore) { bestScore = d + idleBonus; chosenWorker = wu; }
-        }
-        if (chosenWorker) {
-          chosenWorker.task = 'build';
-          chosenWorker.buildTargetId = b.id;
-          chosenWorker.huntAnimalId = null;
-          chosenWorker.resourceTile = null;
-          chosenWorker.hospitalTargetId = null;
-          chosenWorker.boardTargetId = null;
-          chosenWorker.path = [];
-        }
         const isMine = ownerId === S.data.playerFactionId;
+        // Prioritize ALL explicitly selected workers stored in pendingBuilderIds
+        const assigned = [];
+        if (isMine && S.data.pendingBuilderIds && S.data.pendingBuilderIds.length > 0) {
+          S.data.pendingBuilderIds.forEach(wid => {
+            const wu = S.data.units.find(x => x.id === wid && x.owner === ownerId && x.type === 'pekerja' && x.hp > 0 && !x.inTransport && !x.inHospital && !x.inPalace);
+            if (wu) assigned.push(wu);
+          });
+          if (b.type !== 'tembok' && b.type !== 'jembatan') {
+            S.data.pendingBuilderIds = [];
+          }
+        }
+        // Fallback: auto-assign nearest available worker (prefer idle)
+        if (assigned.length === 0) {
+          let chosenWorker = null;
+          let bestScore = Infinity;
+          for (let wi = 0; wi < S.data.units.length; wi++) {
+            const wu = S.data.units[wi];
+            if (wu.owner !== ownerId || wu.type !== 'pekerja' || wu.hp <= 0 || wu.inTransport || wu.inHospital || wu.inPalace) continue;
+            const d = Math.hypot(wu.x - b.x, wu.z - b.z);
+            const idleBonus = wu.task === 'idle' ? -1000 : (wu.task === 'build' ? 500 : 0);
+            if (d + idleBonus < bestScore) { bestScore = d + idleBonus; chosenWorker = wu; }
+          }
+          if (chosenWorker) assigned.push(chosenWorker);
+        }
+        assigned.forEach(wu => {
+          wu.task = 'build';
+          wu.buildTargetId = b.id;
+          wu.huntAnimalId = null;
+          wu.resourceTile = null;
+          wu.hospitalTargetId = null;
+          wu.palaceTargetId = null;
+          wu.boardTargetId = null;
+          wu.path = [];
+        });
         if (isMine && KON.Audio) KON.Audio.play('build');
         if (isMine && onToast) {
-          onToast(chosenWorker
-            ? `${C.BUILDINGS[b.type].name}: pekerja menuju lokasi!`
+          onToast(assigned.length > 0
+            ? `${C.BUILDINGS[b.type].name}: ${assigned.length} pekerja menuju lokasi!`
             : `${C.BUILDINGS[b.type].name}: kirim pekerja untuk membangun!`);
         }
         if (onUiSync) onUiSync();
@@ -1333,7 +1391,7 @@ KON.Engine = (function () {
             if (u.type === 'kavaleri' && msg.level >= 5) u.speed = msg.level >= 7 ? 6.8 : 5.95;
 
             rebuildUnitMesh(u);
-            if (u.inTransport || u.inHospital) {
+            if (u.inTransport || u.inHospital || u.inPalace) {
               const um = unitMeshes.get(u.id);
               if (um) um.visible = false;
             } else if (isPlayer) {
@@ -1345,9 +1403,9 @@ KON.Engine = (function () {
       if (isPlayer) {
         if (KON.Audio) KON.Audio.play('build');
         if (onToast) {
-          if (msg.techId === 'istana' && msg.level === 2) onToast('Kadipaten! Pelontar Batu terbuka di Barak!');
-          else if (msg.techId === 'istana' && msg.level === 5) onToast('Era Modern! Pesawat Pengebom & bangunan modern terbuka!');
-          else if (msg.techId === 'istana' && msg.level === 6) onToast('Era Futuristik! Peluncur Roket & perisai aktif!');
+          if (msg.techId === 'istana' && msg.level === 2) onToast('Kadipaten! Pabrik Tank (Pelontar) terbuka!');
+          else if (msg.techId === 'istana' && msg.level === 5) onToast('Era Modern! Pangkalan Udara & 3 pesawat terbuka!');
+          else if (msg.techId === 'istana' && msg.level === 6) onToast('Era Futuristik! Gedung Roket & 3 peluncur terbuka!');
           else if (msg.techId === 'istana' && msg.level === 7) onToast('Era Neo-Medis Lv.7! Dokter Tempur terbuka di Rumah Sakit!');
           else if (msg.techId === 'senjata' && msg.level === 4) onToast('Upgrade Lv.4! Prajurit bersenapan & Meriam!');
           else if (msg.techId === 'senjata' && msg.level === 5) onToast('Upgrade Lv.5! Kuda jadi Motor & Meriam jadi Tank!');
@@ -1441,12 +1499,12 @@ KON.Engine = (function () {
   function selectAllArmy() {
     const pid = S.data.playerFactionId;
     const combatUnits = S.data.units.filter(u =>
-      u.owner === pid && u.hp > 0 && !u.inTransport && !u.inHospital &&
+      u.owner === pid && u.hp > 0 && !u.inTransport && !u.inHospital && !u.inPalace &&
       u.type !== 'pekerja' && u.type !== 'perahu_ikan' && !u.isTransport
     );
     const list = combatUnits.length > 0
       ? combatUnits
-      : S.data.units.filter(u => u.owner === pid && u.hp > 0 && !u.inTransport && !u.inHospital);
+      : S.data.units.filter(u => u.owner === pid && u.hp > 0 && !u.inTransport && !u.inHospital && !u.inPalace);
     if (list.length === 0) {
       if (onToast) onToast('Belum ada pasukan tersedia');
       return;
@@ -1455,6 +1513,7 @@ KON.Engine = (function () {
     S.data.selection = list.length === 1 ? { kind: 'unit', id: list[0].id } : null;
     updateSelectionRings();
     showCursorAt(list[0].x, list[0].z);
+    if (KON.Audio) KON.Audio.playVoiceAck();
     if (onToast) onToast(list.length + ' pasukan dipilih');
     haptic(20);
     if (onUiSync) onUiSync();
@@ -1472,7 +1531,7 @@ KON.Engine = (function () {
     const matched = [];
     for (let i = 0; i < S.data.units.length; i++) {
       const u = S.data.units[i];
-      if (u.owner !== pid || u.hp <= 0 || u.inTransport || u.inHospital) continue;
+      if (u.owner !== pid || u.hp <= 0 || u.inTransport || u.inHospital || u.inPalace) continue;
       projVec.set(u.x, (u.isWater ? 0.3 : S.getHeightAt(u.x, u.z)) + 0.85, u.z).project(camera);
       if (projVec.z < -1 || projVec.z > 1) continue;
       const sx = rect.left + (projVec.x * 0.5 + 0.5) * rect.width;
@@ -1738,7 +1797,7 @@ KON.Engine = (function () {
   }
 
   function ensureCommandUnits() {
-    let list = getSelectedPlayerUnits().filter(u => !u.inTransport && !u.inHospital);
+    let list = getSelectedPlayerUnits().filter(u => !u.inTransport && !u.inHospital && !u.inPalace);
     if (list.length === 0) {
       if (onToast) onToast('Pilih pasukan dulu untuk memberi perintah!');
       return [];
@@ -1867,6 +1926,118 @@ KON.Engine = (function () {
     if (onUiSync) onUiSync();
   }
 
+  function shelterAllWorkers(palaceId) {
+    const pid = S.data.playerFactionId;
+    const pb = (palaceId && S.data.buildings.find(x => x.id === palaceId && x.owner === pid && x.hp > 0 && x.type === 'pendopo')) ||
+      S.data.buildings.find(x => x.owner === pid && x.hp > 0 && x.type === 'pendopo');
+    if (!pb) return;
+    let count = 0;
+    S.data.units.forEach(u => {
+      if (u.owner === pid && u.type === 'pekerja' && u.hp > 0 && !u.inTransport && !u.inHospital && !u.inPalace) {
+        u.palaceTargetId = pb.id;
+        u.hospitalTargetId = null;
+        u.boardTargetId = null;
+        u.buildTargetId = null;
+        u.resourceTile = null;
+        u.huntAnimalId = null;
+        u.task = 'enter_palace';
+        u.path = [];
+        count++;
+      }
+    });
+    if (KON.Audio) KON.Audio.play('horn');
+    if (onToast) onToast(count > 0 ? `${count} pekerja dipanggil masuk Istana!` : 'Tidak ada pekerja di luar Istana.');
+    if (onUiSync) onUiSync();
+  }
+
+  function releaseAllWorkers(palaceId) {
+    const pb = S.data.buildings.find(x => x.id === palaceId && x.type === 'pendopo');
+    if (!pb || !pb.garrison || pb.garrison.length === 0) return;
+    const list = pb.garrison.slice();
+    pb.garrison = [];
+    list.forEach((uid, idx) => {
+      const u = S.data.units.find(x => x.id === uid && x.hp > 0);
+      if (u) {
+        u.inPalace = null;
+        u.palaceTargetId = null;
+        u.task = 'idle';
+        const ang = (idx / Math.max(1, list.length)) * Math.PI * 2;
+        const ex = pb.x + Math.cos(ang) * 3.0;
+        const ez = pb.z + Math.sin(ang) * 3.0;
+        u.x = ex; u.z = ez; u.y = S.getHeightAt(ex, ez);
+        const um = unitMeshes.get(u.id);
+        if (um) um.visible = true;
+        if (u.owner === S.data.playerFactionId) assignNearestResource(u);
+        FX.spawnCombatEffect('dust', { x: ex, y: u.y + 0.15, z: ez });
+      }
+    });
+    if (pb.owner === S.data.playerFactionId && KON.Audio) KON.Audio.play('select');
+    if (pb.owner === S.data.playerFactionId && onToast) onToast(`${list.length} pekerja keluar dari Istana!`);
+    if (onUiSync) onUiSync();
+  }
+
+  function focusNextWorker() {
+    const pid = S.data.playerFactionId;
+    const workers = S.data.units.filter(u => u.owner === pid && u.type === 'pekerja' && u.hp > 0 && !u.inTransport && !u.inHospital && !u.inPalace);
+    if (workers.length === 0) {
+      if (onToast) onToast('Belum ada pekerja di luar Istana!');
+      return;
+    }
+    const idle = workers.filter(w => w.task === 'idle');
+    const pool = idle.length > 0 ? idle : workers;
+    const key = idle.length > 0 ? '_w_idle' : '_w_all';
+    const idx = (armadaCycleIdx[key] || 0) % pool.length;
+    armadaCycleIdx[key] = idx + 1;
+    const chosen = pool[idx];
+    S.data.rallyMode = null;
+    S.data.selectedUnitIds = [chosen.id];
+    S.data.selection = { kind: 'unit', id: chosen.id };
+    updateSelectionRings();
+    jumpCameraTo(chosen.x, chosen.z);
+    showCursorAt(chosen.x, chosen.z);
+    if (KON.Audio) KON.Audio.playVoiceAck();
+    if (onToast) onToast(idle.length > 0 ? `Pekerja menganggur (${idx + 1}/${idle.length})` : `Pekerja aktif (${idx + 1}/${workers.length})`);
+    haptic(12);
+    if (onUiSync) onUiSync();
+  }
+
+  function focusUnitType(unitType) {
+    if (unitType === 'pekerja') { focusNextWorker(); return; }
+    const pid = S.data.playerFactionId;
+    const units = S.data.units.filter(u => u.owner === pid && u.type === unitType && u.hp > 0 && !u.inTransport && !u.inHospital && !u.inPalace);
+    if (units.length === 0) {
+      const def = C.UNITS[unitType];
+      const bName = def && def.spawnAt && C.BUILDINGS[def.spawnAt] ? C.BUILDINGS[def.spawnAt].name : 'gedung terkait';
+      if (onToast) onToast(`Belum ada ${def ? def.name : unitType} — latih di ${bName}!`);
+      return;
+    }
+    const idx = (armadaCycleIdx[unitType] || 0) % units.length;
+    armadaCycleIdx[unitType] = idx + 1;
+    const chosen = units[idx];
+    S.data.rallyMode = null;
+    S.data.selectedUnitIds = [chosen.id];
+    S.data.selection = { kind: 'unit', id: chosen.id };
+    updateSelectionRings();
+    jumpCameraTo(chosen.x, chosen.z);
+    showCursorAt(chosen.x, chosen.z);
+    if (KON.Audio) KON.Audio.playVoiceAck();
+    const wTier = chosen.tier || S.getFactionTech(pid).senjata;
+    if (onToast) onToast(`${C.getUnitDisplayName(unitType, wTier)} (${idx + 1}/${units.length})`);
+    haptic(12);
+    if (onUiSync) onUiSync();
+  }
+
+  function jumpToBattle() {
+    if (!S.data.lastBattle) {
+      if (onToast) onToast('Tidak ada pertempuran aktif');
+      return;
+    }
+    jumpCameraTo(S.data.lastBattle.x, S.data.lastBattle.z);
+    showCursorAt(S.data.lastBattle.x, S.data.lastBattle.z);
+    if (KON.Audio) KON.Audio.play('click');
+    haptic(14);
+  }
+
   function unloadFromTransport(shipId, unitId, nearX, nearZ) {
     const ship = S.data.units.find(x => x.id === shipId && x.hp > 0 && x.isTransport);
     if (!ship || !ship.passengers || ship.passengers.length === 0) return false;
@@ -1972,7 +2143,7 @@ KON.Engine = (function () {
 
         // Selected worker(s) tap own unfinished building -> assign to build (more workers = faster!)
         if (kind === 'building' && tappedEntity && tappedEntity.owner === pid && tappedEntity.underConstruction && selectedUnits.length > 0) {
-          const workers = selectedUnits.filter(u => u.type === 'pekerja' && !u.inTransport && !u.inHospital);
+          const workers = selectedUnits.filter(u => u.type === 'pekerja' && !u.inTransport && !u.inHospital && !u.inPalace);
           if (workers.length > 0) {
             workers.forEach(w => {
               w.task = 'build';
@@ -2049,9 +2220,52 @@ KON.Engine = (function () {
             else S.data.selectedUnitIds.push(id);
             S.data.selection = S.data.selectedUnitIds.length === 1 ? { kind: 'unit', id: S.data.selectedUnitIds[0] } : null;
           } else {
-            S.data.selectedUnitIds = [id];
-            S.data.selection = { kind, id };
+            const nowMs = performance.now();
+            if (tapStreak.unitType === tappedEntity.type && (nowMs - tapStreak.time) < 420) {
+              tapStreak.count = Math.min(3, tapStreak.count + 1);
+            } else {
+              tapStreak.count = 1;
+              tapStreak.unitType = tappedEntity.type;
+            }
+            tapStreak.time = nowMs;
+
+            if (tapStreak.count === 1) {
+              S.data.selectedUnitIds = [id];
+              S.data.selection = { kind, id };
+            } else if (tapStreak.count === 2) {
+              // Double-tap: select ALL visible player units of the SAME type on screen
+              const sameVis = [];
+              S.data.units.forEach(u => {
+                if (u.owner !== pid || u.hp <= 0 || u.inTransport || u.inHospital || u.inPalace) return;
+                if (u.type !== tappedEntity.type) return;
+                projVec.set(u.x, (u.isAir ? 6.2 : u.isWater ? 0.3 : S.getHeightAt(u.x, u.z)) + 0.85, u.z).project(camera);
+                if (projVec.z >= -1 && projVec.z <= 1 && Math.abs(projVec.x) <= 1.02 && Math.abs(projVec.y) <= 1.02) {
+                  sameVis.push(u.id);
+                }
+              });
+              if (sameVis.length === 0) sameVis.push(id);
+              S.data.selectedUnitIds = sameVis;
+              S.data.selection = sameVis.length === 1 ? { kind: 'unit', id: sameVis[0] } : null;
+              if (onToast) onToast(`${sameVis.length} ${C.getUnitDisplayName(tappedEntity.type, tappedEntity.tier || S.getFactionTech(pid).senjata)} di layar dipilih!`);
+            } else {
+              // Triple-tap: select ALL visible combat units (or workers if triple-tapped on a worker)
+              const wantWorkers = tappedEntity.type === 'pekerja';
+              const allVis = [];
+              S.data.units.forEach(u => {
+                if (u.owner !== pid || u.hp <= 0 || u.inTransport || u.inHospital || u.inPalace) return;
+                if (wantWorkers ? u.type !== 'pekerja' : (u.type === 'pekerja' || u.type === 'perahu_ikan' || u.isTransport)) return;
+                projVec.set(u.x, (u.isAir ? 6.2 : u.isWater ? 0.3 : S.getHeightAt(u.x, u.z)) + 0.85, u.z).project(camera);
+                if (projVec.z >= -1 && projVec.z <= 1 && Math.abs(projVec.x) <= 1.02 && Math.abs(projVec.y) <= 1.02) {
+                  allVis.push(u.id);
+                }
+              });
+              if (allVis.length === 0) allVis.push(id);
+              S.data.selectedUnitIds = allVis;
+              S.data.selection = allVis.length === 1 ? { kind: 'unit', id: allVis[0] } : null;
+              if (onToast) onToast(wantWorkers ? `${allVis.length} pekerja di layar dipilih!` : `${allVis.length} pasukan di layar dipilih!`);
+            }
           }
+          if (KON.Audio) KON.Audio.playVoiceAck();
         } else {
           S.data.selectedUnitIds = [];
           S.data.selection = { kind, id };
@@ -2064,9 +2278,9 @@ KON.Engine = (function () {
           } else {
             S.data.rallyMode = null;
           }
+          if (KON.Audio) KON.Audio.play('select');
         }
         updateSelectionRings();
-        if (KON.Audio) KON.Audio.play('select');
         haptic(10);
         if (onUiSync) onUiSync();
         return;
@@ -2322,7 +2536,7 @@ KON.Engine = (function () {
     let best = null, bestDist = maxRange;
     for (let i = 0; i < S.data.units.length; i++) {
       const u = S.data.units[i];
-      if (u.hp > 0 && !u.inTransport && !u.inHospital && S.isHostile(u.owner, owner)) {
+      if (u.hp > 0 && !u.inTransport && !u.inHospital && !u.inPalace && S.isHostile(u.owner, owner)) {
         const d = Math.hypot(u.x - x, u.z - z);
         if (d < bestDist) { bestDist = d; best = u; }
       }
@@ -2341,10 +2555,19 @@ KON.Engine = (function () {
   function stepAIKingdoms(dt) {
     aiTickTimer -= dt;
     if (aiTickTimer > 0) return;
-    aiTickTimer = (S.data.cheats && S.data.cheats.unlimitedAll) ? 3.2 : 5.5;
     const diffCfg = (C.DIFFICULTIES && C.DIFFICULTIES[S.data.difficulty]) || C.DIFFICULTIES.sedang;
+    const isHard = S.data.difficulty === 'sulit';
     const allRich = !!(S.data.cheats && S.data.cheats.unlimitedAll);
+    const tickSec = allRich ? 2.6 : (diffCfg.aiTickSec || 5.5);
+    aiTickTimer = tickSec;
     const aiMaxArmy = allRich ? diffCfg.aiMaxArmy + 4 : diffCfg.aiMaxArmy;
+    const maxWorkers = diffCfg.aiWorkers || 4;
+    const pTech = S.data.factionTech;
+    const pMaxTech = Math.max(pTech.istana, pTech.senjata, pTech.tembok);
+    const playerCombatCount = S.data.units.filter(u =>
+      u.owner === S.data.playerFactionId && u.hp > 0 && !u.inTransport && !u.inHospital && !u.inPalace &&
+      u.type !== 'pekerja' && u.type !== 'perahu_ikan' && !u.isTransport && !u.isDoctor
+    ).length;
 
     S.data.activeKingdomIds.forEach(kid => {
       const f = S.data.factions[kid];
@@ -2352,32 +2575,121 @@ KON.Engine = (function () {
       const ft = f.tech;
       const fr = f.resources;
 
+      const aiMinTech = Math.min(ft.istana, ft.senjata, ft.tembok);
+      const techLag = Math.max(0, pMaxTech - aiMinTech);
+
       if (allRich) {
         fr.wood = 99999;
         fr.food = 99999;
         fr.gold = 99999;
       } else {
-        // Passive economy trickle scaled by Difficulty (Gampang / Sedang / Sulit)
-        fr.wood += (14 + ft.istana * 4) * diffCfg.aiResMult;
-        fr.food += (12 + ft.istana * 4) * diffCfg.aiResMult;
-        fr.gold += (14 + ft.istana * 5) * diffCfg.aiResMult;
+        // Passive economy trickle scaled by Difficulty + dynamic parity catch-up on Sulit
+        const parityBoost = isHard ? (1 + techLag * 1.15 + (pTech.istana > ft.istana ? 0.9 : 0)) : 1.0;
+        const baseScale = (tickSec / 5.5) * diffCfg.aiResMult * parityBoost;
+        fr.wood += (16 + ft.istana * 12) * baseScale;
+        fr.food += (15 + ft.istana * 12) * baseScale;
+        fr.gold += (16 + ft.istana * 14) * baseScale;
       }
 
-      const aliveUnits = S.data.units.filter(u => u.owner === kid && u.hp > 0 && !u.inTransport && !u.inHospital);
+      const aliveUnits = S.data.units.filter(u => u.owner === kid && u.hp > 0 && !u.inTransport && !u.inHospital && !u.inPalace);
       const workers = aliveUnits.filter(u => u.type === 'pekerja');
       const combatUnits = aliveUnits.filter(u => u.type !== 'pekerja' && u.type !== 'perahu_ikan' && !u.isTransport && !u.isDoctor);
       const doctors = aliveUnits.filter(u => u.isDoctor);
-      const pendopo = S.data.buildings.find(b => b.owner === kid && b.type === 'pendopo' && b.hp > 0);
-      const barak = S.data.buildings.find(b => b.owner === kid && b.type === 'barak' && b.hp > 0);
-      const rsakit = S.data.buildings.find(b => b.owner === kid && b.type === 'rumah_sakit' && b.hp > 0);
+      const myBuildings = S.data.buildings.filter(b => b.owner === kid && b.hp > 0);
+      const pendopo = myBuildings.find(b => b.type === 'pendopo');
+      let barak = myBuildings.find(b => b.type === 'barak');
+      let tankFac = myBuildings.find(b => b.type === 'pabrik_tank');
+      let airBase = myBuildings.find(b => b.type === 'pangkalan_udara');
+      let rocketSilo = myBuildings.find(b => b.type === 'silo_roket');
+      const rsakit = myBuildings.find(b => b.type === 'rumah_sakit');
+      const towers = myBuildings.filter(b => b.type === 'menara');
+      const walls = myBuildings.filter(b => b.type === 'tembok');
+      const houses = myBuildings.filter(b => b.type === 'bale');
+      const farms = myBuildings.filter(b => b.type === 'peternakan');
+
+      // Helper for AI to auto-construct buildings around its Pendopo
+      const tryAiBuild = bType => {
+        if (!pendopo) return null;
+        const bCost = C.BUILDINGS[bType].cost;
+        if (!allRich && (fr.wood < (bCost.wood || 0) || fr.food < (bCost.food || 0) || fr.gold < (bCost.gold || 0))) return null;
+        const span = bType === 'menara' ? 13 : 11;
+        const halfSpan = Math.floor(span / 2);
+        for (let attempt = 0; attempt < 22; attempt++) {
+          const ox = Math.floor(Math.random() * span) - halfSpan;
+          const oz = Math.floor(Math.random() * span) - halfSpan;
+          if (Math.abs(ox) < 2 && Math.abs(oz) < 2) continue;
+          const tx = pendopo.gx + ox;
+          const tz = pendopo.gz + oz;
+          if (S.canPlaceBuilding(bType, tx, tz)) {
+            if (!allRich) {
+              fr.wood -= (bCost.wood || 0);
+              fr.food -= (bCost.food || 0);
+              fr.gold -= (bCost.gold || 0);
+            }
+            const nb = S.addBuilding(bType, tx, tz, kid, 0);
+            spawnBuildingMesh(nb);
+            return nb;
+          }
+        }
+        return null;
+      };
+
+      // Helper for AI to build a perimeter ring of defensive walls around its Pendopo with cardinal exit gaps
+      const tryAiBuildWallRing = () => {
+        if (!pendopo) return null;
+        const wCost = C.BUILDINGS.tembok.cost;
+        if (!allRich && (fr.wood < (wCost.wood || 0) || fr.gold < (wCost.gold || 0))) return null;
+        const r = 4;
+        for (let ox = -r; ox <= r; ox++) {
+          for (let oz = -r; oz <= r; oz++) {
+            const onEdge = Math.abs(ox) === r || Math.abs(oz) === r;
+            if (!onEdge) continue;
+            // Leave cardinal center gaps so workers & troops exit smoothly
+            if (Math.abs(ox) <= 1 && Math.abs(oz) === r) continue;
+            if (Math.abs(oz) <= 1 && Math.abs(ox) === r) continue;
+            const tx = pendopo.gx + ox;
+            const tz = pendopo.gz + oz;
+            if (S.canPlaceBuilding('tembok', tx, tz)) {
+              if (!allRich) {
+                fr.wood -= (wCost.wood || 0);
+                fr.gold -= (wCost.gold || 0);
+              }
+              const rot = Math.abs(ox) >= Math.abs(oz) ? 1 : 0;
+              const nb = S.addBuilding('tembok', tx, tz, kid, rot);
+              spawnBuildingMesh(nb);
+              return nb;
+            }
+          }
+        }
+        return null;
+      };
+
+      if (pendopo && !barak) barak = tryAiBuild('barak');
+      if (pendopo && houses.length < (isHard ? 3 : 1) && aliveUnits.length >= 6) tryAiBuild('bale');
+      if (pendopo && farms.length < (isHard ? 2 : 1)) tryAiBuild('peternakan');
+      if (pendopo && ft.istana >= 2 && !tankFac) tankFac = tryAiBuild('pabrik_tank');
+      if (pendopo && ft.istana >= 3 && !rsakit && isHard) tryAiBuild('rumah_sakit');
+      if (pendopo && ft.istana >= 5 && !airBase) airBase = tryAiBuild('pangkalan_udara');
+      if (pendopo && ft.istana >= 6 && !rocketSilo) rocketSilo = tryAiBuild('silo_roket');
+
+      // Defensive walls & watchtowers (heavily reinforced on Sulit!)
+      const targetWalls = isHard ? 20 : (S.data.difficulty === 'sedang' ? 8 : 0);
+      const targetTowers = isHard ? 4 : (S.data.difficulty === 'sedang' ? 2 : 1);
+      if (pendopo && walls.length < targetWalls && (isHard || barak)) {
+        const wBuilt = tryAiBuildWallRing();
+        if (isHard && wBuilt && walls.length + 1 < targetWalls) tryAiBuildWallRing();
+      }
+      if (pendopo && barak && towers.length < targetTowers) {
+        tryAiBuild('menara');
+      }
 
       // Keep idle AI workers gathering wood/food/gold
       workers.forEach(w => {
         if (w.task === 'idle' || (!w.resourceTile && !w.huntAnimalId)) assignNearestResource(w);
       });
 
-      // Train replacement workers up to 4
-      if (pendopo && workers.length < 4 && fr.food >= 40) {
+      // Train replacement workers up to difficulty cap (6 on Sulit)
+      if (pendopo && workers.length < maxWorkers && fr.food >= 40) {
         if (!allRich) fr.food -= 40;
         const ang = Math.random() * Math.PI * 2;
         const u = S.addUnit('pekerja', pendopo.x + Math.cos(ang) * 2.8, pendopo.z + Math.sin(ang) * 2.8, kid);
@@ -2386,10 +2698,13 @@ KON.Engine = (function () {
       }
 
       // Rival AI upgrades its own Era, Weapons/Vehicles, and Walls up to diffCfg.aiMaxTier (Lv.7!)
-      f.aiUpgradeTimer -= allRich ? 6.5 : 5.5;
+      f.aiUpgradeTimer -= allRich ? 6.5 : tickSec;
       if (f.aiUpgradeTimer <= 0) {
-        f.aiUpgradeTimer = allRich ? 4.2 : (14 + Math.random() * 8) * diffCfg.aiUpgradeMult;
-        const priority = ['senjata', 'istana', 'tembok'];
+        const lagFactor = isHard && techLag > 0 ? 0.55 : 1.0;
+        f.aiUpgradeTimer = allRich ? 3.5 : (14 + Math.random() * 8) * diffCfg.aiUpgradeMult * lagFactor;
+        const priority = isHard
+          ? ['istana', 'senjata', 'tembok'].sort((a, b) => (ft[a] - pTech[a]) - (ft[b] - pTech[b]))
+          : ['senjata', 'istana', 'tembok'];
         for (let pi = 0; pi < priority.length; pi++) {
           const tid = priority[pi];
           const curLv = ft[tid];
@@ -2407,45 +2722,69 @@ KON.Engine = (function () {
         }
       }
 
-      // Train evolving army up to difficulty soft cap
-      if (barak && combatUnits.length < aiMaxArmy) {
-        const pool = ['tombak', 'pemanah', 'kavaleri'];
-        if (ft.istana >= 2) pool.push('pelontar');
-        if (ft.istana >= 5) pool.push('pesawat');
-        if (ft.istana >= 6) pool.push('roket');
-        const ut = pool[Math.floor(Math.random() * pool.length)];
-        const uCost = C.UNITS[ut].cost;
+      // Train evolving army from dedicated buildings up to difficulty soft cap (2x/tick on Sulit when behind!)
+      const trainAttempts = (isHard && combatUnits.length < Math.max(aiMaxArmy - 2, playerCombatCount + 2)) ? 2 : 1;
+      for (let ti = 0; ti < trainAttempts; ti++) {
+        if (combatUnits.length >= aiMaxArmy) break;
+        const candidates = [];
+        if (barak) candidates.push({ ut: 'tombak', b: barak }, { ut: 'pemanah', b: barak }, { ut: 'kavaleri', b: barak });
+        if (tankFac && ft.istana >= 2) candidates.push({ ut: 'pelontar', b: tankFac }, { ut: 'pelontar', b: tankFac });
+        if (airBase && ft.istana >= 5) {
+          candidates.push({ ut: 'pesawat', b: airBase }, { ut: 'pesawat_tempur', b: airBase }, { ut: 'helikopter', b: airBase });
+        }
+        if (rocketSilo && ft.istana >= 6) {
+          candidates.push({ ut: 'roket', b: rocketSilo }, { ut: 'roket_balistik', b: rocketSilo }, { ut: 'roket_anti', b: rocketSilo });
+        }
+        if (candidates.length === 0) break;
+        const pick = candidates[Math.floor(Math.random() * candidates.length)];
+        const uCost = C.UNITS[pick.ut].cost;
         if (fr.wood >= (uCost.wood || 0) && fr.food >= (uCost.food || 0) && fr.gold >= (uCost.gold || 0)) {
-          fr.wood -= (uCost.wood || 0);
-          fr.food -= (uCost.food || 0);
-          fr.gold -= (uCost.gold || 0);
+          if (!allRich) {
+            fr.wood -= (uCost.wood || 0);
+            fr.food -= (uCost.food || 0);
+            fr.gold -= (uCost.gold || 0);
+          }
           const ang = Math.random() * Math.PI * 2;
-          const u = S.addUnit(ut, barak.x + Math.cos(ang) * 2.8, barak.z + Math.sin(ang) * 2.8, kid);
+          const u = S.addUnit(pick.ut, pick.b.x + Math.cos(ang) * 2.8, pick.b.z + Math.sin(ang) * 2.8, kid);
           spawnUnitMesh(u);
+          combatUnits.push(u);
+        } else {
+          break;
         }
       }
 
       // At Lv.7, AI can train a Combat Doctor if it has a Hospital
       if (rsakit && ft.istana >= 7 && doctors.length < 1 && fr.gold >= 130 && fr.food >= 75) {
-        fr.wood -= 45; fr.food -= 75; fr.gold -= 130;
+        if (!allRich) { fr.wood -= 45; fr.food -= 75; fr.gold -= 130; }
         const u = S.addUnit('dokter', rsakit.x + 2.4, rsakit.z, kid);
         spawnUnitMesh(u);
       }
 
-      // Periodically send attack squad toward nearest hostile kingdom
-      f.aiAttackTimer -= 5.5;
+      // Periodically send attack squad toward any hostile kingdom (true free-for-all in 3/4-kingdom matches!)
+      f.aiAttackTimer -= tickSec;
       if (f.aiAttackTimer <= 0) {
-        f.aiAttackTimer = (32 + Math.random() * 14) * diffCfg.aiAttackMult;
+        f.aiAttackTimer = (30 + Math.random() * 14) * diffCfg.aiAttackMult;
         const targets = S.data.buildings.filter(b => b.hp > 0 && S.isHostile(b.owner, kid));
-        const minSquad = S.data.difficulty === 'gampang' ? 4 : S.data.difficulty === 'sulit' ? 2 : 3;
+        const minSquad = S.data.difficulty === 'gampang' ? 4 : isHard ? 2 : 3;
         if (targets.length > 0 && combatUnits.length >= minSquad) {
-          let chosen = targets[0];
-          let minD = Infinity;
-          targets.forEach(tb => {
-            const d = Math.hypot(tb.x - (barak ? barak.x : 0), tb.z - (barak ? barak.z : 0));
-            if (d < minD) { minD = d; chosen = tb; }
-          });
-          const sendCount = S.data.difficulty === 'sulit' ? Math.min(7, combatUnits.length) : Math.min(4, combatUnits.length);
+          const hostileOwners = [...new Set(targets.map(b => b.owner))];
+          let chosen = null;
+          if (hostileOwners.length > 1 && Math.random() < 0.65) {
+            // Actively fight all rival kingdoms in 3/4-kingdom free-for-all wars
+            const pickOwner = hostileOwners[Math.floor(Math.random() * hostileOwners.length)];
+            const ownerB = targets.filter(b => b.owner === pickOwner);
+            chosen = ownerB.find(b => b.type === 'pendopo') || ownerB[Math.floor(Math.random() * ownerB.length)];
+          } else {
+            chosen = targets[0];
+            let minD = Infinity;
+            const ox = barak ? barak.x : (pendopo ? pendopo.x : 0);
+            const oz = barak ? barak.z : (pendopo ? pendopo.z : 0);
+            targets.forEach(tb => {
+              const d = Math.hypot(tb.x - ox, tb.z - oz);
+              if (d < minD) { minD = d; chosen = tb; }
+            });
+          }
+          const sendCount = isHard ? Math.min(9, combatUnits.length) : Math.min(5, combatUnits.length);
           combatUnits.slice(0, sendCount).forEach(u => {
             u.task = 'attack';
             u.targetId = chosen.id;
@@ -2509,8 +2848,12 @@ KON.Engine = (function () {
 
     stepAIKingdoms(dt);
 
-    // Dynamic calm vs tense music mood
+    // Dynamic calm vs tense music mood & war alert decay
     if (combatMoodTimer > 0) combatMoodTimer -= dt;
+    if (S.data.lastBattle) {
+      S.data.lastBattle.timer -= dt;
+      if (S.data.lastBattle.timer <= 0) S.data.lastBattle = null;
+    }
     const pid = S.data.playerFactionId;
     let enemyNearBase = false;
     for (let i = 0; i < S.data.units.length && !enemyNearBase; i++) {
@@ -2527,10 +2870,33 @@ KON.Engine = (function () {
     isUnderAttack = combatMoodTimer > 0 || enemyNearBase;
     if (KON.Audio) KON.Audio.setMusicMood(isUnderAttack ? 'battle' : 'calm');
 
-    // Tower defense arrows/rockets, Peternakan food production, & Rumah Sakit healing
+    // Palace/Tower defense arrows/rockets, Peternakan food production, & Rumah Sakit healing
     S.data.buildings.forEach(b => {
       if (b.hp <= 0 || b.underConstruction) return;
-      if (b.type === 'menara') {
+      if (b.type === 'pendopo') {
+        const def = C.BUILDINGS.pendopo;
+        const pRange = (def.range || 13.5) + Math.min(4, (b.level - 1) * 0.6);
+        b.attackCd = (b.attackCd || 0) - dt;
+        if (b.attackCd <= 0) {
+          const enemy = findNearestEnemy(b.x, b.z, b.owner, pRange);
+          if (enemy) {
+            const pLv = b.level || 1;
+            const bonus = (b.garrison ? b.garrison.length * 6 : 0);
+            const pDmg = (def.attack || 24) + (pLv - 1) * 8 + bonus;
+            b.attackCd = Math.max(0.75, (def.cooldown || 1.25) - pLv * 0.05);
+            if (pLv >= 5) {
+              applyDamage(enemy, pDmg, b.owner);
+              dealSplashDamage(enemy.x, enemy.z, b.owner, 2.2, pDmg * 0.7);
+              FX.spawnCombatEffect('rocket', { x: b.x, y: b.y + 4.4, z: b.z }, { x: enemy.x, y: S.getHeightAt(enemy.x, enemy.z) + 0.7, z: enemy.z });
+              if (KON.Audio) KON.Audio.playEraSfx(pLv >= 7 ? 'plasma' : 'rocket', 0.24);
+            } else {
+              applyDamage(enemy, pDmg, b.owner);
+              FX.spawnCombatEffect('arrow', { x: b.x, y: b.y + 4.1, z: b.z }, { x: enemy.x, y: S.getHeightAt(enemy.x, enemy.z) + 0.7, z: enemy.z });
+              if (KON.Audio) KON.Audio.playSpatial('arrow', b.x, b.z, controls.target, 32);
+            }
+          }
+        }
+      } else if (b.type === 'menara') {
         const def = C.BUILDINGS.menara;
         const isRocketTower = b.level >= 5;
         const effRange = isRocketTower ? def.range + 4.5 : def.range;
@@ -2545,7 +2911,7 @@ KON.Engine = (function () {
               applyDamage(enemy, dmg, b.owner);
               dealSplashDamage(enemy.x, enemy.z, b.owner, b.level >= 7 ? 3.2 : 2.6, dmg);
               FX.spawnCombatEffect('rocket', { x: b.x, y: b.y + 3.8 + hBoost, z: b.z }, { x: enemy.x, y: S.getHeightAt(enemy.x, enemy.z) + 0.7, z: enemy.z });
-              if (KON.Audio) KON.Audio.playSpatial('cannon', b.x, b.z, controls.target, 38);
+              if (KON.Audio) KON.Audio.playEraSfx(b.level >= 7 ? 'plasma' : 'rocket', 0.28);
             } else {
               applyDamage(enemy, def.attack + (b.level - 1) * 6, b.owner);
               FX.spawnCombatEffect('arrow', { x: b.x, y: b.y + 3.4, z: b.z }, { x: enemy.x, y: S.getHeightAt(enemy.x, enemy.z) + 0.7, z: enemy.z });
@@ -2579,7 +2945,7 @@ KON.Engine = (function () {
         const auraRate = (def.auraHeal || 4) + (b.level - 1) * 1.2;
         for (let ui = 0; ui < S.data.units.length; ui++) {
           const hu = S.data.units[ui];
-          if (hu.hp <= 0 || hu.hp >= hu.maxHp || hu.inTransport || hu.inHospital || hu.isWater) continue;
+          if (hu.hp <= 0 || hu.hp >= hu.maxHp || hu.inTransport || hu.inHospital || hu.inPalace || hu.isWater) continue;
           if (S.isAllied(hu.owner, b.owner) && Math.hypot(hu.x - b.x, hu.z - b.z) <= 5.5) {
             hu.hp = Math.min(hu.maxHp, hu.hp + auraRate * dt);
           }
@@ -2632,7 +2998,7 @@ KON.Engine = (function () {
     const activeBuilders = {};
     for (let i = 0; i < S.data.units.length; i++) {
       const u = S.data.units[i];
-      if (u.hp <= 0 || u.inTransport || u.inHospital) continue;
+      if (u.hp <= 0 || u.inTransport || u.inHospital || u.inPalace) continue;
       if (u.attackCd > 0) u.attackCd -= dt;
 
       if (u.animPhase !== 'idle') {
@@ -2674,6 +3040,34 @@ KON.Engine = (function () {
               u.hospitalTargetId = null; u.task = 'idle';
               if (u.owner === pid && onToast) onToast('Rumah Sakit sedang penuh (maks 6)!');
             }
+          }
+          continue;
+        }
+      }
+
+      // Entering Pendopo/Istana to shelter workers during war
+      if (u.task === 'enter_palace' && u.palaceTargetId) {
+        const pb = S.data.buildings.find(b => b.id === u.palaceTargetId && b.hp > 0 && b.type === 'pendopo');
+        if (!pb) { u.palaceTargetId = null; u.task = 'idle'; }
+        else {
+          const pd = Math.hypot(pb.x - u.x, pb.z - u.z);
+          if (pd > 3.6) {
+            moveTowards(u, pb.x, pb.z, dt);
+          } else {
+            if (!pb.garrison) pb.garrison = [];
+            u.inPalace = pb.id;
+            u.palaceTargetId = null;
+            u.task = 'idle';
+            u.path = [];
+            if (!pb.garrison.includes(u.id)) pb.garrison.push(u.id);
+            const um = unitMeshes.get(u.id);
+            if (um) um.visible = false;
+            S.data.selectedUnitIds = S.data.selectedUnitIds.filter(id => id !== u.id);
+            if (S.data.selection && S.data.selection.kind === 'unit' && S.data.selection.id === u.id) {
+              S.data.selection = null;
+            }
+            updateSelectionRings();
+            if (onUiSync) onUiSync();
           }
           continue;
         }
@@ -2767,7 +3161,7 @@ KON.Engine = (function () {
         let lowestRatio = 0.99;
         for (let pi = 0; pi < S.data.units.length; pi++) {
           const fu = S.data.units[pi];
-          if (fu.id === u.id || fu.hp <= 0 || fu.hp >= fu.maxHp || fu.inTransport || fu.inHospital || fu.isWater || fu.isAir) continue;
+          if (fu.id === u.id || fu.hp <= 0 || fu.hp >= fu.maxHp || fu.inTransport || fu.inHospital || fu.inPalace || fu.isWater || fu.isAir) continue;
           if (!S.isAllied(fu.owner, u.owner)) continue;
           const d = Math.hypot(fu.x - u.x, fu.z - u.z);
           if (d <= (u.healRange || 7.5)) {
@@ -2796,7 +3190,7 @@ KON.Engine = (function () {
           let farHurt = null, farD = 16;
           for (let pi = 0; pi < S.data.units.length; pi++) {
             const fu = S.data.units[pi];
-            if (fu.id === u.id || fu.hp <= 0 || fu.hp >= fu.maxHp || fu.inTransport || fu.inHospital || fu.isWater || fu.isAir) continue;
+            if (fu.id === u.id || fu.hp <= 0 || fu.hp >= fu.maxHp || fu.inTransport || fu.inHospital || fu.inPalace || fu.isWater || fu.isAir) continue;
             if (!S.isAllied(fu.owner, u.owner)) continue;
             const d = Math.hypot(fu.x - u.x, fu.z - u.z);
             if (d < farD) { farD = d; farHurt = fu; }
@@ -2931,7 +3325,7 @@ KON.Engine = (function () {
       // Combat targeting (respects holdFire & attacks enemies during patrol!)
       let target = null;
       if (!u.holdFire && u.targetId && u.type !== 'perahu_ikan' && !u.isTransport && !u.isDoctor) {
-        target = S.data.units.find(t => t.id === u.targetId && t.hp > 0 && !t.inTransport && !t.inHospital && S.isHostile(t.owner, u.owner)) ||
+        target = S.data.units.find(t => t.id === u.targetId && t.hp > 0 && !t.inTransport && !t.inHospital && !t.inPalace && S.isHostile(t.owner, u.owner)) ||
                  S.data.buildings.find(t => t.id === u.targetId && t.hp > 0 && S.isHostile(t.owner, u.owner));
         if (!target) u.targetId = null;
       }
@@ -2956,13 +3350,13 @@ KON.Engine = (function () {
               applyDamage(target, u.attack, u.owner);
               if (u.splashRadius > 0) dealSplashDamage(target.x, target.z, u.owner, u.splashRadius, u.attack);
               FX.spawnCombatEffect('bomb', { x: u.x, y: sy, z: u.z }, { x: target.x, y: ty, z: target.z });
-              if (KON.Audio) KON.Audio.playSpatial('cannon', target.x, target.z, controls.target, 38);
+              if (KON.Audio) KON.Audio.playEraSfx(u.type === 'pesawat_tempur' || u.type === 'helikopter' ? 'rocket' : 'plasma', 0.25);
             } else if (u.isRocket) {
               u.animPhase = 'strike'; u.animTimer = 0;
               applyDamage(target, u.attack, u.owner);
               if (u.splashRadius > 0) dealSplashDamage(target.x, target.z, u.owner, u.splashRadius, u.attack);
               FX.spawnCombatEffect('rocket', { x: u.x, y: sy + 0.6, z: u.z }, { x: target.x, y: ty, z: target.z });
-              if (KON.Audio) KON.Audio.playSpatial('cannon', u.x, u.z, controls.target, 42);
+              if (KON.Audio) KON.Audio.playEraSfx(uTier >= 7 ? 'plasma' : 'rocket', 0.28);
             } else if (u.isSiege || u.isShipCombat) {
               u.animPhase = 'strike'; u.animTimer = 0;
               applyDamage(target, u.attack, u.owner);
@@ -2975,12 +3369,12 @@ KON.Engine = (function () {
               applyDamage(target, u.attack, u.owner);
               dealSplashDamage(target.x, target.z, u.owner, sRad, u.attack);
               FX.spawnCombatEffect('rocket', { x: u.x, y: sy + 0.35, z: u.z }, { x: target.x, y: ty, z: target.z });
-              if (KON.Audio) KON.Audio.playSpatial('cannon', u.x, u.z, controls.target, 34);
+              if (KON.Audio) KON.Audio.playEraSfx(uTier >= 7 ? 'plasma' : 'rocket', 0.24);
             } else if (uTier >= 4 && (u.type === 'tombak' || u.type === 'pemanah')) {
               u.animPhase = 'strike'; u.animTimer = 0;
               applyDamage(target, u.attack, u.owner);
               FX.spawnCombatEffect('bullet', { x: u.x, y: sy, z: u.z }, { x: target.x, y: ty, z: target.z });
-              if (KON.Audio) KON.Audio.playSpatial('cannon', u.x, u.z, controls.target, 22);
+              if (KON.Audio) KON.Audio.playEraSfx(uTier >= 7 ? 'plasma' : 'rifle', 0.22);
             } else if (u.type === 'pemanah') {
               u.animPhase = 'strike'; u.animTimer = 0;
               applyDamage(target, u.attack, u.owner);
@@ -3059,10 +3453,10 @@ KON.Engine = (function () {
     // Soft separation (same domain only, skip air/transported/hospitalized units!)
     for (let i = 0; i < S.data.units.length; i++) {
       const a = S.data.units[i];
-      if (a.isAir || a.inTransport || a.inHospital) continue;
+      if (a.isAir || a.inTransport || a.inHospital || a.inPalace) continue;
       for (let j = i + 1; j < S.data.units.length; j++) {
         const b = S.data.units[j];
-        if (b.isAir || b.inTransport || b.inHospital || a.isWater !== b.isWater) continue;
+        if (b.isAir || b.inTransport || b.inHospital || b.inPalace || a.isWater !== b.isWater) continue;
         const dx = b.x - a.x, dz = b.z - a.z;
         const d = Math.hypot(dx, dz);
         const minD = a.isWater ? 2.1 : (a.isSiege || b.isSiege ? 1.55 : 0.95);
@@ -3093,12 +3487,18 @@ KON.Engine = (function () {
       if (b.hp <= 0 && b.type === 'rumah_sakit' && b.garrison && b.garrison.length > 0) {
         ejectFromHospital(b.id, null);
       }
+      if (b.hp <= 0 && b.type === 'pendopo' && b.garrison && b.garrison.length > 0) {
+        releaseAllWorkers(b.id);
+      }
     });
 
     // Cleanup dead units & buildings
     const deadUnits = S.data.units.filter(u => u.hp <= 0);
     deadUnits.forEach(u => {
       FX.spawnCombatEffect(u.isSiege || u.isShipCombat || u.isTransport ? 'explosion' : 'hit_flash', { x: u.x, y: S.getHeightAt(u.x, u.z) + 0.4, z: u.z });
+      if (!u.isWater && !u.isAir && !u.isSiege && !u.isRocket && KON.Audio) {
+        KON.Audio.playDeathScream(u.x, u.z, controls.target);
+      }
       const m = unitMeshes.get(u.id);
       if (m) { worldGroup.remove(m); unitMeshes.delete(u.id); }
       if (S.isHostile(u.owner, pid)) {
@@ -3108,7 +3508,9 @@ KON.Engine = (function () {
     });
 
     const deadBuildings = S.data.buildings.filter(b => b.hp <= 0);
+    const deadPalaceCaptors = {};
     deadBuildings.forEach(b => {
+      if (b.type === 'pendopo' && b._lastAttacker) deadPalaceCaptors[b.owner] = b._lastAttacker;
       FX.spawnCombatEffect('explosion', { x: b.x, y: b.y + 0.5, z: b.z });
       if (b.type === 'jembatan' && tilesIM) {
         const idx = b.gz * C.GRID_SIZE + b.gx;
@@ -3134,12 +3536,37 @@ KON.Engine = (function () {
         S.data.selection = { kind: 'unit', id: S.data.selectedUnitIds[0] };
       }
 
-      // Check defeat per kingdom!
+      // Check defeat & building capture per kingdom!
       S.data.activeKingdomIds.forEach(kid => {
         const f = S.data.factions[kid];
         if (!f || f.defeated) return;
-        const aliveB = S.data.buildings.filter(b => b.owner === kid && b.hp > 0).length;
-        if (aliveB === 0) {
+        const aliveBuildings = S.data.buildings.filter(b => b.owner === kid && b.hp > 0);
+        const hasPalace = aliveBuildings.some(b => b.type === 'pendopo');
+        const aliveUnitsCount = S.data.units.filter(u => u.owner === kid && u.hp > 0).length;
+
+        if (kid !== pid && !hasPalace && aliveUnitsCount === 0) {
+          // Enemy Istana destroyed and zero living enemy units -> capture all remaining buildings!
+          const captorId = (deadPalaceCaptors[kid] && !S.data.factions[deadPalaceCaptors[kid]]?.defeated)
+            ? deadPalaceCaptors[kid]
+            : pid;
+          const capturedCount = aliveBuildings.length;
+          aliveBuildings.forEach(b => {
+            b.owner = captorId;
+            b.rallyX = null; b.rallyZ = null; b.rallyResource = null;
+            removeRallyFlag(b.id);
+            rebuildBuildingMesh(b);
+            FX.spawnCombatEffect('upgrade_aura', { x: b.x, y: b.y + 0.5, z: b.z });
+          });
+          f.defeated = true;
+          S.updateFogOfWar();
+          updateFogVisuals();
+          if (KON.Audio) KON.Audio.play('horn');
+          if (onToast) {
+            onToast(capturedCount > 0
+              ? `Semua bangunan (${capturedCount}) milik ${f.name} berhasil dikuasai!`
+              : `Kerajaan ${f.name} telah dikalahkan!`);
+          }
+        } else if (aliveBuildings.length === 0) {
           f.defeated = true;
           if (kid === pid) {
             S.data.gameOver = true;
@@ -3294,8 +3721,12 @@ KON.Engine = (function () {
     u._movingFrame = performance.now();
 
     if (!u.isWater && Math.floor(u.walkPhase / Math.PI) > prevStride && KON.Audio) {
-      if (u.type === 'kavaleri') KON.Audio.playSpatial('horse', u.x, u.z, controls.target, 20);
-      else if (!u.isSiege) KON.Audio.playSpatial('step', u.x, u.z, controls.target, 16);
+      if (u.type === 'kavaleri') {
+        const cTier = u.tier || S.getFactionTech(u.owner).senjata || 1;
+        if (cTier < 5) KON.Audio.playSpatial('horse', u.x, u.z, controls.target, 20);
+      } else if (!u.isSiege && !u.isRocket) {
+        KON.Audio.playSpatial('step', u.x, u.z, controls.target, 16);
+      }
     }
   }
 
@@ -3345,6 +3776,12 @@ KON.Engine = (function () {
         }
       } else if (wheels && isMoving) {
         for (let wi = 0; wi < wheels.length; wi++) wheels[wi].rotation.x += dt * 4.2;
+      }
+
+      // Spin helicopter main & tail rotors smoothly
+      if (m.userData.rotors && m.userData.rotors.length >= 2) {
+        m.userData.rotors[0].rotation.y += dt * 24;
+        m.userData.rotors[1].rotation.x += dt * 28;
       }
 
       const bundle = m.getObjectByName('carryBundle');
@@ -3498,6 +3935,49 @@ KON.Engine = (function () {
         fm.userData.ring.scale.set(pulse, pulse, 1);
       }
     });
+
+    // Selection-scoped ambient engine sounds (only currently selected units hum!)
+    if (KON.Audio && KON.Audio.updateSelectedAmbient) {
+      const flags = { motor: false, motorMoving: false, air: false, heliOnly: false, tank: false, tankMoving: false };
+      let hasPlane = false, hasHeli = false;
+      const selIds = S.data.selectedUnitIds || [];
+      for (let i = 0; i < selIds.length; i++) {
+        const su = S.data.units.find(x => x.id === selIds[i] && x.hp > 0 && !x.inTransport && !x.inHospital && !x.inPalace);
+        if (!su) continue;
+        const moving = su._movingFrame && (nowMs - su._movingFrame < 180);
+        const sTier = su.tier || S.getFactionTech(su.owner).senjata || 1;
+        if (su.type === 'kavaleri' && sTier >= 5) {
+          flags.motor = true;
+          if (moving) flags.motorMoving = true;
+        } else if (su.isAir) {
+          flags.air = true;
+          if (su.type === 'helikopter') hasHeli = true;
+          else hasPlane = true;
+        } else if ((su.type === 'pelontar' && sTier >= 5) || su.isRocket) {
+          flags.tank = true;
+          if (moving) flags.tankMoving = true;
+        }
+      }
+      flags.heliOnly = hasHeli && !hasPlane;
+      KON.Audio.updateSelectedAmbient(flags);
+    }
+
+    // Pulsing 3D battle marker
+    if (battleMarker) {
+      if (S.data.lastBattle) {
+        battleMarker.visible = true;
+        const bx = S.data.lastBattle.x, bz = S.data.lastBattle.z;
+        battleMarker.position.set(bx, S.getHeightAt(bx, bz) + 0.18, bz);
+        const p = (nowSec * 1.45) % 1;
+        const sOut = 0.7 + p * 1.65;
+        battleMarker.userData.outer.scale.set(sOut, sOut, 1);
+        battleMarker.userData.outer.material.opacity = (1 - p) * 0.92;
+        const sIn = 0.85 + Math.sin(nowSec * 7.5) * 0.16;
+        battleMarker.userData.inner.scale.set(sIn, sIn, 1);
+      } else {
+        battleMarker.visible = false;
+      }
+    }
   }
 
   function renderMinimap(canvas) {
@@ -3570,13 +4050,30 @@ KON.Engine = (function () {
 
     // Units
     S.data.units.forEach(u => {
-      if (u.hp <= 0 || u.inTransport || u.inHospital) return;
+      if (u.hp <= 0 || u.inTransport || u.inHospital || u.inPalace) return;
       const g = C.worldToGrid(u.x, u.z);
       if (!S.isAllied(u.owner, pid) && !S.isTileVisible(g.gx, g.gz)) return;
       const k = C.KINGDOMS[u.owner];
       ctx.fillStyle = k ? k.hex : '#FFFFFF';
       ctx.fillRect(g.gx * cellW - 0.5, g.gz * cellH - 0.5, 2.4, 2.4);
     });
+
+    // Pulsing battle radar marker on minimap
+    if (S.data.lastBattle) {
+      const bg = C.worldToGrid(S.data.lastBattle.x, S.data.lastBattle.z);
+      const bx = (bg.gx + 0.5) * cellW;
+      const bz = (bg.gz + 0.5) * cellH;
+      const p = (performance.now() * 0.004) % 1;
+      ctx.strokeStyle = `rgba(255, 76, 56, ${(1 - p * 0.85).toFixed(2)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(bx, bz, 3.5 + p * 8.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#FFE066';
+      ctx.beginPath();
+      ctx.arc(bx, bz, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // White mist border fade matching 3D edge mist
     const grad = ctx.createRadialGradient(W * 0.5, H * 0.5, W * 0.34, W * 0.5, H * 0.5, W * 0.56);
@@ -3640,6 +4137,10 @@ KON.Engine = (function () {
     updateFogVisuals();
     combatMoodTimer = 0;
     isUnderAttack = false;
+    armadaCycleIdx = {};
+    tapStreak = { count: 0, time: 0, unitType: null };
+    S.data.lastBattle = null;
+    S.data.pendingBuilderIds = [];
     if (KON.Audio) { KON.Audio.unlock(); KON.Audio.setMusicMood('calm'); KON.Audio.play('build'); }
     if (onToast) onToast(`${C.KINGDOMS[S.data.playerFactionId].name} siap bertempur (${S.data.kingdomCount} kerajaan)!`);
     if (onUiSync) onUiSync();
@@ -3722,6 +4223,11 @@ KON.Engine = (function () {
     startPatrolMode,
     ejectFromHospital,
     unloadFromTransport,
+    shelterAllWorkers,
+    releaseAllWorkers,
+    focusNextWorker,
+    focusUnitType,
+    jumpToBattle,
     jumpCameraTo,
     renderMinimap,
     clearSelection,
