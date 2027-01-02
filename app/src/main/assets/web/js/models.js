@@ -697,6 +697,52 @@ KON.Models = (function () {
       torches.push(t);
       grp.userData.hpBar = createHpBar(2.2, 1.15 + hBody + 0.45);
       grp.add(grp.userData.hpBar);
+    } else if (type === 'sekolah') {
+      // School / Padepokan Ilmu — warm academic hall with chalkboard emblem, pillars & flagpole
+      const base = new THREE.Mesh(new THREE.BoxGeometry(3.48, 0.26, 3.16), lv >= 4 ? mats.concrete : mats.andesite);
+      base.position.y = 0.13;
+      base.receiveShadow = true;
+      const hBody = 1.25 + (lv >= 5 ? 0.55 : lv >= 3 ? 0.2 : 0);
+      const wallMat = lv >= 5 ? mats.glassBlue : lv >= 3 ? mats.medWhite : bodyMat;
+      const hall = new THREE.Mesh(new THREE.BoxGeometry(2.92, hBody, 2.34), wallMat);
+      hall.position.y = 0.26 + hBody * 0.5;
+      hall.castShadow = true;
+      const roof = new THREE.Mesh(
+        lv >= 5 ? new THREE.BoxGeometry(3.26, 0.22, 2.68) : new THREE.ConeGeometry(2.58, 0.92, 4),
+        lv >= 6 ? mats.plasmaCyan : lv >= 4 ? mats.marketTeal : roofMat
+      );
+      if (lv < 5) roof.rotation.y = Math.PI / 4;
+      roof.position.y = lv >= 5 ? 0.37 + hBody : 0.72 + hBody;
+      roof.castShadow = true;
+
+      // Front porch pillars
+      const pMat = lv >= 5 ? mats.darkSteel : mats.teak;
+      [-1.12, -0.38, 0.38, 1.12].forEach(px => {
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.14, hBody, 0.14), pMat);
+        col.position.set(px, 0.26 + hBody * 0.5, 1.26);
+        grp.add(col);
+      });
+
+      // Chalkboard / Book crest emblem on front facade
+      const board = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.52, 0.12), lv >= 6 ? mats.darkSteel : mats.marketTeal);
+      board.position.set(0, 0.35 + hBody * 0.56, 1.19);
+      const bookGlow = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.16, 0.14), mats.goldBright);
+      bookGlow.position.set(0, 0.35 + hBody * 0.56, 1.21);
+
+      // Courtyard steps & flag pole
+      const step = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.14, 0.5), mats.concrete);
+      step.position.set(0, 0.07, 1.56);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.55, 6), mats.steel);
+      pole.position.set(1.42, 1.38, 1.35);
+      const flag = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.36, 0.06), fMat);
+      flag.position.set(1.73, 2.38, 1.35);
+      grp.add(base, hall, roof, board, bookGlow, step, pole, flag);
+
+      const t = createTorch(-1.42, 0.28, 1.32);
+      grp.add(t);
+      torches.push(t);
+      grp.userData.hpBar = createHpBar(2.15, 1.35 + hBody + 0.65);
+      grp.add(grp.userData.hpBar);
     } else if (type === 'menara') {
       const heightBoost = Math.min(1.4, (lv - 1) * 0.25);
       if (lv >= 5) {

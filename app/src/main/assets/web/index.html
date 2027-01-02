@@ -36,30 +36,20 @@
 
     <!-- Corner Environment, Diplomacy & LAN Toggles -->
     <div class="env-toggles">
-      <button id="btn-time" class="icon-toggle" aria-label="Ganti Siang atau Malam" title="Siang / Malam">
-        <svg id="ic-time-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        <svg id="ic-time-moon" class="hidden" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" fill="currentColor"/></svg>
-      </button>
-      <button id="btn-weather" class="icon-toggle" aria-label="Ganti Terik atau Hujan" title="Terik / Hujan">
-        <svg id="ic-weather-clear" viewBox="0 0 24 24"><path d="M7 17h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7.2 8.2 3.8 3.8 0 0 0 7 17z" fill="currentColor" opacity="0.88"/></svg>
-        <svg id="ic-weather-rain" class="hidden" viewBox="0 0 24 24"><path d="M7 14h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7.2 5.2 3.8 3.8 0 0 0 7 14z" fill="currentColor"/><path d="M8 17l-1.2 3.2M12.5 17l-1.2 3.2M17 17l-1.2 3.2" stroke="#9BD0FF" stroke-width="2" stroke-linecap="round"/></svg>
-      </button>
       <button id="btn-diplomacy" class="icon-toggle" aria-label="Diplomasi & Aliansi" title="Aliansi / Perang">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
           <path d="M12 3l7 3v5c0 4.5-3 7.7-7 9-4-1.3-7-4.5-7-9V6l7-3z"/>
           <path d="M9 12l2 2 4-4"/>
         </svg>
       </button>
-      <button id="btn-raid" class="icon-toggle accent" aria-label="Picu Serangan Uji" title="Picu Serbuan Musuh">
-        <svg viewBox="0 0 24 24"><path d="M14.5 4l5.5 5.5-10 10-4-4 10-10zM5 19l2-2M4 15l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
-      </button>
-      <button id="btn-battle-alert" class="icon-toggle battle-alert hidden" aria-label="Lokasi Perang" title="Lompat ke Lokasi Pertempuran">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <button id="btn-raid" class="icon-toggle accent" aria-label="Serbuan Musuh / Lokasi Perang" title="Picu Serbuan Musuh">
+        <svg id="ic-raid-sword" viewBox="0 0 24 24"><path d="M14.5 4l5.5 5.5-10 10-4-4 10-10zM5 19l2-2M4 15l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+        <svg id="ic-raid-alert" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M12 3L2.5 20h19L12 3z" fill="currentColor" fill-opacity="0.22"/>
           <path d="M12 9v5M12 17h.01"/>
         </svg>
       </button>
-      <button id="btn-audio" class="icon-toggle" aria-label="Suara Musik" title="Mute / Unmute Audio">
+      <button id="btn-audio" class="icon-toggle" aria-label="Pengaturan Volume Audio" title="Volume FX & Musik">
         <svg id="ic-audio-on" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
         <svg id="ic-audio-off" class="hidden" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor" opacity="0.65"/><path d="M16 9l5 6M21 9l-5 6" stroke="#EE7A6A" stroke-width="2" stroke-linecap="round"/></svg>
       </button>
@@ -75,6 +65,24 @@
       </button>
     </div>
   </header>
+
+  <!-- Compact Transparent FX & BGM Volume Popover -->
+  <div id="volume-popover" class="volume-popover hidden" role="dialog" aria-label="Pengaturan Volume Audio">
+    <div class="vol-head">
+      <span>Audio</span>
+      <button id="btn-vol-mute" type="button" class="vol-mute-btn">Mute</button>
+    </div>
+    <label class="vol-row" for="vol-sfx">
+      <span>FX</span>
+      <input id="vol-sfx" type="range" min="0" max="100" step="1" value="85" />
+      <strong id="vol-sfx-val">85%</strong>
+    </label>
+    <label class="vol-row" for="vol-bgm">
+      <span>Musik</span>
+      <input id="vol-bgm" type="range" min="0" max="100" step="1" value="75" />
+      <strong id="vol-bgm-val">75%</strong>
+    </label>
+  </div>
 
   <!-- Marquee Multi-Unit Selection Box -->
   <div id="selection-box" class="selection-box hidden" aria-hidden="true">

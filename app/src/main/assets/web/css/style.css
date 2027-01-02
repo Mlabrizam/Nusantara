@@ -53,7 +53,6 @@ body.in-setup .build-bar,
 body.in-setup .res-strip,
 body.in-setup #btn-diplomacy,
 body.in-setup #btn-raid,
-body.in-setup #btn-battle-alert,
 body.in-setup #btn-chat {
   opacity: 0;
   pointer-events: none;
@@ -85,6 +84,14 @@ body.in-setup #btn-chat {
 
 body.mode-night .atmosphere-overlay {
   background: radial-gradient(circle at center, rgba(16, 26, 48, 0.08) 45%, rgba(8, 12, 24, 0.56) 100%);
+}
+
+body.mode-dusk .atmosphere-overlay {
+  background: radial-gradient(circle at center, rgba(255, 148, 72, 0.08) 40%, rgba(120, 44, 18, 0.36) 100%);
+}
+
+body.mode-dawn .atmosphere-overlay {
+  background: radial-gradient(circle at center, rgba(255, 206, 152, 0.08) 45%, rgba(108, 76, 118, 0.28) 100%);
 }
 
 body.mode-rain .atmosphere-overlay {
@@ -1205,12 +1212,85 @@ body.popup-open .build-bar {
   border: 1.5px solid #FFFFFF;
 }
 
-/* Pulsing war alert icon in top bar */
-.icon-toggle.battle-alert {
-  background: rgba(196, 36, 26, 0.72);
+/* Pulsing war alert state when #btn-raid switches to exclamation mark */
+.icon-toggle.battle-alert,
+.icon-toggle.war-alert {
+  background: rgba(196, 36, 26, 0.82);
   border-color: #FFE066;
   color: #FFE88A;
-  animation: battlePulse 0.8s ease-in-out infinite;
+  box-shadow: 0 0 14px rgba(255, 96, 60, 0.65);
+  animation: battlePulse 0.72s ease-in-out infinite;
+}
+
+/* Compact transparent FX & BGM volume popover */
+.volume-popover {
+  position: fixed;
+  top: calc(var(--top-hud-bottom, calc(var(--safe-top) + 92px)) + 8px);
+  right: calc(var(--safe-right) + 12px);
+  z-index: 36;
+  width: 222px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--border-bronze);
+  background: rgba(20, 16, 12, 0.80);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.44);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vol-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--gold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.vol-mute-btn {
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 224, 150, 0.35);
+  background: rgba(255, 244, 224, 0.08);
+  color: var(--text-main);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.vol-mute-btn.muted {
+  border-color: rgba(238, 122, 106, 0.7);
+  background: rgba(180, 50, 38, 0.42);
+  color: #FFD0C8;
+}
+
+.vol-row {
+  display: grid;
+  grid-template-columns: 38px 1fr 34px;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.vol-row strong {
+  text-align: right;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: #FFE49E;
+}
+
+.vol-row input[type="range"] {
+  width: 100%;
+  height: 22px;
+  accent-color: #E2B857;
+  cursor: pointer;
 }
 
 .act-btn {

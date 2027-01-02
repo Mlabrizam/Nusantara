@@ -37,7 +37,8 @@ KON.State = (function () {
       instant: false,         // kesuwen
       revealAll: false,       // melek
       unlimitedPlayer: false, // sugih
-      unlimitedAll: false     // kaya
+      unlimitedAll: false,    // kaya
+      smartWorkers: false     // pintar
     },
     ghostTile: { gx: 20, gz: 55, valid: true },
     pendingBuilderIds: [],
@@ -510,7 +511,6 @@ KON.State = (function () {
   }
 
   function isTileVisible(gx, gz) {
-    if (data.cheats && data.cheats.revealAll) return inBounds(gx, gz);
     if (!data.fog || !inBounds(gx, gz)) return false;
     return data.fog[gz * C.GRID_SIZE + gx] === 2;
   }
@@ -945,7 +945,8 @@ KON.State = (function () {
       instant: false,
       revealAll: false,
       unlimitedPlayer: false,
-      unlimitedAll: false
+      unlimitedAll: false,
+      smartWorkers: false
     };
     data.waveCount = 0;
     data.waveTimer = 44;

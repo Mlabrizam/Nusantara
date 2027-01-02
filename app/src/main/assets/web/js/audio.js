@@ -17,6 +17,14 @@ KON.Audio = (function () {
   let battleGain = 0.0;
   const CALM_VOL = 0.28;
   const BATTLE_VOL = 0.32;
+  let sfxVol = 0.85;
+  let bgmVol = 0.75;
+  try {
+    const savedSfx = parseFloat(localStorage.getItem('kon_sfx_vol'));
+    const savedBgm = parseFloat(localStorage.getItem('kon_bgm_vol'));
+    if (!isNaN(savedSfx)) sfxVol = Math.max(0, Math.min(1, savedSfx));
+    if (!isNaN(savedBgm)) bgmVol = Math.max(0, Math.min(1, savedBgm));
+  } catch (_) {}
   const pools = {};
   const lastPlayed = {};
   let fadeTimer = null;
@@ -35,8 +43,33 @@ KON.Audio = (function () {
   };
 
   function applyBgmVolumes() {
-    if (bgmCalm) bgmCalm.volume = muted ? 0 : Math.max(0, Math.min(1, calmGain * CALM_VOL));
-    if (bgmBattle) bgmBattle.volume = muted ? 0 : Math.max(0, Math.min(1, battleGain * BATTLE_VOL));
+    if (bgmCalm) bgmCalm.volume = muted ? 0 : Math.max(0, Math.min(1, calmGain * CALM_VOL * bgmVol));
+    if (bgmBattle) bgmBattle.volume = muted ? 0 : Math.max(0, Math.min(1, battleGain * BATTLE_VOL * bgmVol));
+  }
+
+  function setSfxVolume(v) {
+    sfxVol = Math.max(0, Math.min(1, Number(v) || 0));
+    try { localStorage.setItem('kon_sfx_vol', String(sfxVol)); } catch (_) {}
+    if (sfxVol <= 0.001 && ambNodes && ctx) {
+      const t = ctx.currentTime;
+      ambNodes.motorGain.gain.setTargetAtTime(0, t, 0.05);
+      ambNodes.airGain.gain.setTargetAtTime(0, t, 0.05);
+      ambNodes.tankGain.gain.setTargetAtTime(0, t, 0.05);
+    }
+    return sfxVol;
+  }
+
+  function setBgmVolume(v) {
+    bgmVol = Math.max(0, Math.min(1, Number(v) || 0));
+    try { localStorage.setItem('kon_bgm_vol', String(bgmVol)); } catch (_) {}
+    applyBgmVolumes();
+    if (unlocked && !muted) {
+      if (bgmVol > 0.001) {
+        if (calmGain > 0.02 && bgmCalm && bgmCalm.paused) bgmCalm.play().catch(() => {});
+        if (battleGain > 0.02 && bgmBattle && bgmBattle.paused) bgmBattle.play().catch(() => {});
+      }
+    }
+    return bgmVol;
   }
 
   function startFadeLoop() {
@@ -130,7 +163,7 @@ KON.Audio = (function () {
   }
 
   function play(key, gainScale) {
-    if (muted || !pools[key]) return;
+    if (muted || sfxVol <= 0.001 || !pools[key]) return;
     const cfg = SFX_CONFIG[key];
     const now = performance.now();
     if (lastPlayed[key] && now - lastPlayed[key] < cfg.cooldown) return;
@@ -143,7 +176,7 @@ KON.Audio = (function () {
     pool.idx = (pool.idx + 1) % pool.items.length;
     try {
       a.currentTime = 0;
-      a.volume = Math.max(0, Math.min(1, cfg.vol * scale));
+      a.volume = Math.max(0, Math.min(1, cfg.vol * scale * sfxVol));
       a.play().catch(() => {});
     } catch (e) {}
   }
@@ -237,7 +270,7 @@ KON.Audio = (function () {
 
   // Only selected unit classes emit ambient engine sounds (prevents noise!)
   function updateSelectedAmbient(flags) {
-    if (muted || !unlocked) {
+    if (muted || !unlocked || sfxVol <= 0.001) {
       if (ambNodes && ctx) {
         const t = ctx.currentTime;
         ambNodes.motorGain.gain.setTargetAtTime(0, t, 0.08);
@@ -252,15 +285,15 @@ KON.Audio = (function () {
     const n = ensureAmbNodes();
     if (!n || !ctx) return;
     const t = ctx.currentTime;
-    n.motorGain.gain.setTargetAtTime(f.motor ? (f.motorMoving ? 0.075 : 0.038) : 0, t, 0.09);
+    n.motorGain.gain.setTargetAtTime((f.motor ? (f.motorMoving ? 0.075 : 0.038) : 0) * sfxVol, t, 0.09);
     n.motorOsc.frequency.setTargetAtTime(f.motorMoving ? 96 : 64, t, 0.12);
-    n.airGain.gain.setTargetAtTime(f.air ? (f.heliOnly ? 0.07 : 0.085) : 0, t, 0.1);
+    n.airGain.gain.setTargetAtTime((f.air ? (f.heliOnly ? 0.07 : 0.085) : 0) * sfxVol, t, 0.1);
     n.airFilt.frequency.setTargetAtTime(f.heliOnly ? 320 : 620, t, 0.15);
-    n.tankGain.gain.setTargetAtTime(f.tank ? (f.tankMoving ? 0.09 : 0.04) : 0, t, 0.1);
+    n.tankGain.gain.setTargetAtTime((f.tank ? (f.tankMoving ? 0.09 : 0.04) : 0) * sfxVol, t, 0.1);
   }
 
   function playDeathScream(worldX, worldZ, cameraTarget) {
-    if (muted) return;
+    if (muted || sfxVol <= 0.001) return;
     const now = performance.now();
     if (now - lastScream < 280) return;
     let gainScale = 1.0;
@@ -294,7 +327,7 @@ KON.Audio = (function () {
 
       const env = c.createGain();
       env.gain.setValueAtTime(0.001, t);
-      env.gain.linearRampToValueAtTime(0.14 * gainScale, t + 0.06);
+      env.gain.linearRampToValueAtTime(0.14 * gainScale * sfxVol, t + 0.06);
       env.gain.exponentialRampToValueAtTime(0.001, t + 0.62);
 
       osc.connect(f1);
@@ -308,7 +341,7 @@ KON.Audio = (function () {
   }
 
   function playVoiceAck() {
-    if (muted) return;
+    if (muted || sfxVol <= 0.001) return;
     const now = performance.now();
     if (now - lastVoiceAck < 850) return;
     lastVoiceAck = now;
@@ -322,7 +355,7 @@ KON.Audio = (function () {
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(520, t);
         osc.frequency.exponentialRampToValueAtTime(740, t + 0.09);
-        g.gain.setValueAtTime(0.08, t);
+        g.gain.setValueAtTime(0.08 * sfxVol, t);
         g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
         osc.connect(g); g.connect(c.destination);
         osc.start(t); osc.stop(t + 0.13);
@@ -336,7 +369,7 @@ KON.Audio = (function () {
         utt.lang = 'id-ID';
         utt.rate = 1.12;
         utt.pitch = 0.96;
-        utt.volume = 0.72;
+        utt.volume = Math.max(0, Math.min(1, 0.72 * sfxVol));
         window.speechSynthesis.speak(utt);
       }
     } catch (_) {}
@@ -344,13 +377,13 @@ KON.Audio = (function () {
 
   // Era-adaptive weapon/unit sound (laser/plasma at Lv.6-7, motor rev, rifle, rocket whoosh)
   function playEraSfx(kind, gainScale) {
-    if (muted) return;
+    if (muted || sfxVol <= 0.001) return;
     const now = performance.now();
     if (now - lastEraPing < 75) return;
     const c = ensureCtx();
     if (!c) return;
     lastEraPing = now;
-    const s = Math.max(0.08, Math.min(1, gainScale === undefined ? 1 : gainScale));
+    const s = Math.max(0.02, Math.min(1, gainScale === undefined ? 1 : gainScale)) * sfxVol;
     try {
       const t = c.currentTime;
       if (kind === 'plasma') {
@@ -404,6 +437,10 @@ KON.Audio = (function () {
     init,
     unlock,
     toggleMute,
+    setSfxVolume,
+    getSfxVolume: () => sfxVol,
+    setBgmVolume,
+    getBgmVolume: () => bgmVol,
     setMusicMood,
     getMood: () => currentMood,
     isMuted: () => muted,

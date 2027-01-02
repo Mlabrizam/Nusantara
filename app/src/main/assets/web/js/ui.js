@@ -71,6 +71,8 @@ KON.UI = (function () {
     supermarket: '<svg class="act-icon" viewBox="0 0 24 24"><path d="M4 10l2-5h12l2 5M5 10v9h14v-9" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/><path d="M4 10c0 1.4 1.3 2.5 2.7 2.5S9.3 11.4 9.3 10c0 1.4 1.2 2.5 2.7 2.5s2.7-1.1 2.7-2.5c0 1.4 1.2 2.5 2.6 2.5S20 11.4 20 10" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M9.5 19v-4.2h5V19" stroke="currentColor" stroke-width="1.6"/></svg>',
     // Hospital / Rumah Sakit
     rumah_sakit: '<svg class="act-icon" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="14" rx="2" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M12 9.5v7M8.5 13h7" stroke="#FF6B5B" stroke-width="2.6" stroke-linecap="round"/></svg>',
+    // School / Sekolah (academic building unlocking smart workers)
+    sekolah: '<svg class="act-icon" viewBox="0 0 24 24"><path d="M3 10l9-5 9 5-9 5-9-5z" stroke="currentColor" stroke-width="1.8" fill="currentColor" fill-opacity="0.22" stroke-linejoin="round"/><path d="M6 12.2V17c0 1.4 2.7 2.8 6 2.8s6-1.4 6-2.8v-4.8M21 10v6" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>',
     tech_tembok: '<svg class="act-icon" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M8 11h8M12 7v8" stroke="currentColor" stroke-width="1.8"/></svg>',
     tech_senjata: '<svg class="act-icon" viewBox="0 0 24 24"><path d="M5 19L19 5M14 5h5v5M5 14l5 5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" fill="none"/></svg>',
     tech_istana: '<svg class="act-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
@@ -464,15 +466,18 @@ KON.UI = (function () {
     const wpnLbl = C.TECHS.senjata.tiers[S.data.factionTech.senjata - 1].label;
     document.getElementById('tier-summary').textContent = `${eraLbl} · ${wpnLbl}`;
 
-    // Battle mood pulse on raid icon + pulsing war alert button
+    // Sword button turns into pulsing '!' war alert when a battle occurs!
     const raidBtn = document.getElementById('btn-raid');
-    if (raidBtn && KON.Engine && KON.Engine.isUnderAttack) {
-      raidBtn.classList.toggle('battle-active', KON.Engine.isUnderAttack() && !S.data.gameOver && !S.data.victory && S.data.started);
-    }
-    const alertBtn = document.getElementById('btn-battle-alert');
-    if (alertBtn) {
+    if (raidBtn) {
       const showAlert = !!S.data.lastBattle && !S.data.gameOver && !S.data.victory && S.data.started;
-      alertBtn.classList.toggle('hidden', !showAlert);
+      const inCombat = KON.Engine && KON.Engine.isUnderAttack && KON.Engine.isUnderAttack() && !S.data.gameOver && !S.data.victory && S.data.started;
+      raidBtn.classList.toggle('war-alert', showAlert);
+      raidBtn.classList.toggle('battle-active', inCombat && !showAlert);
+      raidBtn.setAttribute('title', showAlert ? 'Perang terjadi! Ketuk untuk ke lokasi' : 'Picu Serbuan Musuh');
+      const swordIc = document.getElementById('ic-raid-sword');
+      const alertIc = document.getElementById('ic-raid-alert');
+      if (swordIc) swordIc.classList.toggle('hidden', showAlert);
+      if (alertIc) alertIc.classList.toggle('hidden', !showAlert);
     }
 
     // Refresh diplomacy modal if currently open
@@ -500,15 +505,7 @@ KON.UI = (function () {
       }
     }
 
-    const isNight = S.data.env.time === 'malam';
-    document.getElementById('ic-time-sun').classList.toggle('hidden', isNight);
-    document.getElementById('ic-time-moon').classList.toggle('hidden', !isNight);
-    document.getElementById('btn-time').classList.toggle('active-night', isNight);
-
-    const isRain = S.data.env.weather === 'hujan';
-    document.getElementById('ic-weather-clear').classList.toggle('hidden', isRain);
-    document.getElementById('ic-weather-rain').classList.toggle('hidden', !isRain);
-    document.getElementById('btn-weather').classList.toggle('active-rain', isRain);
+    // Day/night & weather now transition automatically (HUD toggles removed)
 
     const buildBar = document.getElementById('build-bar');
     const rotateBtn = document.getElementById('btn-build-rotate');
@@ -618,7 +615,7 @@ KON.UI = (function () {
                 : ent.isDoctor
                   ? `Mengobati kawan (${ent.healRate || 28} HP/dtk)`
                   : ent.type === 'pekerja'
-                    ? (ent.task === 'build' ? 'Membangun bangunan' : ent.task === 'hunt' ? 'Berburu hewan' : (ent.task === 'gather' || ent.task === 'return' ? 'Mengumpulkan SDA' : 'Pilih bangunan di bawah untuk membangun'))
+                    ? (ent.task === 'build' ? 'Membangun bangunan' : ent.task === 'repair' ? 'Memperbaiki bangunan' : ent.task === 'farm' ? 'Menggarap sawah / ternak' : ent.task === 'hunt' ? 'Berburu hewan' : (ent.task === 'gather' || ent.task === 'return' ? 'Mengumpulkan SDA' : 'Pilih bangunan di bawah untuk membangun'))
                     : ent.type === 'perahu_ikan'
                       ? (ent.task === 'gather' || ent.task === 'return' ? 'Menangkap ikan (tak habis)' : 'Ketuk titik ikan')
                       : ent.isTransport
@@ -661,9 +658,11 @@ KON.UI = (function () {
                             ? 'Pilih jumlah & tukar SDA'
                             : ent.type === 'rumah_sakit'
                               ? `Dirawat ${(ent.garrison || []).length}/${C.BUILDINGS.rumah_sakit.healCap || 6}`
-                              : ent.type === 'jembatan'
-                                ? 'Jembatan penyeberangan'
-                                : (ent.type === 'menara' ? (ent.level >= 5 ? 'Menara roket pertahanan' : 'Menara pertahanan') : 'Bangunan')));
+                              : ent.type === 'sekolah'
+                                ? 'Pekerja pintar: otomatis selesai, perbaiki & balance SDA'
+                                : ent.type === 'jembatan'
+                                  ? 'Jembatan penyeberangan'
+                                  : (ent.type === 'menara' ? (ent.level >= 5 ? 'Menara roket pertahanan' : 'Menara pertahanan') : 'Bangunan')));
 
         if (trainRow && sel.kind === 'building' && isBuildingSite) {
           trainRow.classList.add('hidden');
@@ -1268,35 +1267,80 @@ KON.UI = (function () {
       });
     }
 
-    document.getElementById('btn-time').addEventListener('click', () => {
-      if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('click'); }
-      KON.Engine.toggleTime();
-    });
-    document.getElementById('btn-weather').addEventListener('click', () => {
-      if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('click'); }
-      KON.Engine.toggleWeather();
-    });
     document.getElementById('btn-raid').addEventListener('click', () => {
-      if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('click'); }
-      KON.Engine.triggerRaidWave();
-    });
-    const battleAlertBtn = document.getElementById('btn-battle-alert');
-    if (battleAlertBtn) {
-      battleAlertBtn.addEventListener('click', () => {
-        if (KON.Audio) { KON.Audio.unlock(); }
+      if (KON.Audio) KON.Audio.unlock();
+      if (S.data.lastBattle && !S.data.gameOver && !S.data.victory && S.data.started) {
         KON.Engine.jumpToBattle();
+      } else {
+        if (KON.Audio) KON.Audio.play('click');
+        KON.Engine.triggerRaidWave();
+      }
+    });
+
+    // Volume popover (independent FX & Background Music sliders + Mute button)
+    const audioBtn = document.getElementById('btn-audio');
+    const volPop = document.getElementById('volume-popover');
+    const volSfx = document.getElementById('vol-sfx');
+    const volBgm = document.getElementById('vol-bgm');
+    const volSfxVal = document.getElementById('vol-sfx-val');
+    const volBgmVal = document.getElementById('vol-bgm-val');
+    const volMuteBtn = document.getElementById('btn-vol-mute');
+
+    const syncVolumePopover = () => {
+      if (!KON.Audio) return;
+      const sv = Math.round((KON.Audio.getSfxVolume ? KON.Audio.getSfxVolume() : 0.85) * 100);
+      const bv = Math.round((KON.Audio.getBgmVolume ? KON.Audio.getBgmVolume() : 0.75) * 100);
+      const m = KON.Audio.isMuted();
+      if (volSfx) volSfx.value = String(sv);
+      if (volBgm) volBgm.value = String(bv);
+      if (volSfxVal) volSfxVal.textContent = sv + '%';
+      if (volBgmVal) volBgmVal.textContent = bv + '%';
+      if (volMuteBtn) {
+        volMuteBtn.textContent = m ? 'Aktifkan' : 'Mute';
+        volMuteBtn.classList.toggle('muted', m);
+      }
+    };
+
+    if (audioBtn && volPop) {
+      audioBtn.addEventListener('click', ev => {
+        ev.stopPropagation();
+        if (KON.Audio) KON.Audio.unlock();
+        syncVolumePopover();
+        volPop.classList.toggle('hidden');
+      });
+      volPop.addEventListener('click', ev => ev.stopPropagation());
+      document.addEventListener('click', () => {
+        if (!volPop.classList.contains('hidden')) volPop.classList.add('hidden');
       });
     }
-
-    const audioBtn = document.getElementById('btn-audio');
-    if (audioBtn) {
-      audioBtn.addEventListener('click', () => {
-        if (KON.Audio) {
+    if (volSfx) {
+      volSfx.addEventListener('input', () => {
+        const pct = parseInt(volSfx.value, 10) || 0;
+        if (volSfxVal) volSfxVal.textContent = pct + '%';
+        if (KON.Audio && KON.Audio.setSfxVolume) {
           KON.Audio.unlock();
-          const muted = KON.Audio.toggleMute();
-          showToast(muted ? 'Audio dimatikan' : 'Audio & musik aktif');
-          sync();
+          KON.Audio.setSfxVolume(pct / 100);
         }
+      });
+    }
+    if (volBgm) {
+      volBgm.addEventListener('input', () => {
+        const pct = parseInt(volBgm.value, 10) || 0;
+        if (volBgmVal) volBgmVal.textContent = pct + '%';
+        if (KON.Audio && KON.Audio.setBgmVolume) {
+          KON.Audio.unlock();
+          KON.Audio.setBgmVolume(pct / 100);
+        }
+      });
+    }
+    if (volMuteBtn) {
+      volMuteBtn.addEventListener('click', () => {
+        if (!KON.Audio) return;
+        KON.Audio.unlock();
+        const muted = KON.Audio.toggleMute();
+        syncVolumePopover();
+        showToast(muted ? 'Audio dimatikan' : 'Audio & musik aktif');
+        sync();
       });
     }
 
@@ -1352,9 +1396,10 @@ KON.UI = (function () {
       { code: 'daging', desc: '+1000 Pangan' },
       { code: 'kayu', desc: '+1000 Kayu' },
       { code: 'emas', desc: '+1000 Emas' },
-      { code: 'kesuwen', desc: 'Bangun, latih & upgrade instan' },
-      { code: 'melek', desc: 'Buka seluruh peta' },
-      { code: 'sugih', desc: 'SDA kita unlimited' },
+      { code: 'kesuwen', desc: 'Bangun, latih & upgrade instan (Anda)' },
+      { code: 'melek', desc: 'Buka peta (bangunan & medan saja)' },
+      { code: 'pintar', desc: 'Pekerja otomatis pintar & perbaiki' },
+      { code: 'sugih', desc: 'SDA Anda unlimited' },
       { code: 'kaya', desc: 'Semua kerajaan unlimited' },
       { code: 'normal', desc: 'Matikan semua cheat', reset: true }
     ];

@@ -343,6 +343,20 @@ KON.CONFIG = {
       hasTorch: true,
       icon: 'rumah_sakit'
     },
+    sekolah: {
+      id: 'sekolah',
+      name: 'Sekolah',
+      short: 'Sekolah',
+      cost: { wood: 65, food: 35, gold: 45 },
+      hp: 460,
+      popBonus: 0,
+      footprint: 2,
+      vision: 6,
+      buildTime: 10,
+      buildable: true,
+      hasTorch: true,
+      icon: 'sekolah'
+    },
     menara: {
       id: 'menara',
       name: 'Menara Panah',

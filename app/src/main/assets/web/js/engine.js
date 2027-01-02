@@ -55,6 +55,25 @@ KON.Engine = (function () {
   let tapStreak = { count: 0, time: 0, unitType: null };
   let armadaCycleIdx = {};
   let battleMarker = null;
+  // Automatic environment cycle: Siang 120s -> Sore 15s -> Malam 30s -> Pagi 15s (180s loop)
+  let envCycleSec = 0;
+  let weatherCycleTimer = 300;
+  let rainActiveTimer = 0;
+  let rainBlend = 0;
+  let smartWorkerTimer = 0;
+  let lastFogNightFlag = false;
+  let lastEnvApplyPhase = '';
+  const _envBgCol = new THREE.Color();
+  const _envSunCol = new THREE.Color();
+  const _envHemiSkyCol = new THREE.Color();
+  const _envHemiGndCol = new THREE.Color();
+  const _envTmpCol = new THREE.Color();
+  const _envRainBg = new THREE.Color(0xCBD6DE);
+  const _envRainNightBg = new THREE.Color(0x16202E);
+  const _envRainSun = new THREE.Color(0xC2D1DC);
+  const _envRainSky = new THREE.Color(0xAFC1CE);
+  const _envRainGnd = new THREE.Color(0x464B44);
+  const _envOvBase = { r: 16, g: 10, b: 6, a: 0.30, cr: 0, cg: 0, cb: 0, ca: 0 };
 
   let onUiSync = null;
   let onToast = null;
@@ -343,15 +362,13 @@ KON.Engine = (function () {
     }
     fogTex.needsUpdate = true;
 
-    // Show/hide enemy buildings & units based on Fog of War (allies share vision!)
+    // Show/hide enemy buildings & rubble based on Fog of War (allies share vision!)
     S.data.buildings.forEach(b => {
       const m = buildingMeshes.get(b.id);
-      if (!m) return;
-      if (S.isAllied(b.owner, S.data.playerFactionId)) {
-        m.visible = true;
-      } else {
-        m.visible = S.isTileExplored(b.gx, b.gz);
-      }
+      const vis = S.isAllied(b.owner, S.data.playerFactionId) ? true : S.isTileExplored(b.gx, b.gz);
+      if (m) m.visible = vis;
+      const rub = constructionMeshes.get(b.id);
+      if (rub) rub.visible = vis;
     });
     S.data.units.forEach(u => {
       const m = unitMeshes.get(u.id);
@@ -776,52 +793,121 @@ KON.Engine = (function () {
     cmdPingTimer = 0.55;
   }
 
-  function applyEnvironment() {
-    const isNight = S.data.env.time === 'malam';
+  const ENV_KEYS = [
+    // t (sec), bg, sunCol, sunInt, skyCol, gndCol, hemiInt, moonInt, exp, fogDens, ovCenter(r,g,b,a), ovEdge(r,g,b,a), torch
+    { t: 0,   bg: 0xEEF3F6, sun: 0xFFE7B8, sunI: 1.85, sky: 0xF4F9FD, gnd: 0x7A6648, hemiI: 0.84, moonI: 0.00, exp: 1.12, fog: 0.0112, oc: [255, 255, 255, 0.00], oe: [16, 10, 6, 0.30], torch: 0.0 },
+    { t: 112, bg: 0xEEF3F6, sun: 0xFFE7B8, sunI: 1.85, sky: 0xF4F9FD, gnd: 0x7A6648, hemiI: 0.84, moonI: 0.00, exp: 1.12, fog: 0.0112, oc: [255, 255, 255, 0.00], oe: [16, 10, 6, 0.30], torch: 0.0 },
+    // Sore (120..135s): golden warm dusk transition
+    { t: 127, bg: 0xF0C39A, sun: 0xFF9F5A, sunI: 1.25, sky: 0xFFD0A2, gnd: 0x6E4A36, hemiI: 0.66, moonI: 0.14, exp: 1.05, fog: 0.0128, oc: [255, 148, 72, 0.08], oe: [120, 44, 18, 0.38], torch: 1.15 },
+    // Malam (135..165s): calm moonlit night
+    { t: 141, bg: 0x222E40, sun: 0x7090C8, sunI: 0.14, sky: 0x5E78AA, gnd: 0x1E1C26, hemiI: 0.42, moonI: 0.84, exp: 0.98, fog: 0.0140, oc: [16, 26, 48, 0.08], oe: [8, 12, 24, 0.56], torch: 2.80 },
+    { t: 162, bg: 0x222E40, sun: 0x7090C8, sunI: 0.14, sky: 0x5E78AA, gnd: 0x1E1C26, hemiI: 0.42, moonI: 0.84, exp: 0.98, fog: 0.0140, oc: [16, 26, 48, 0.08], oe: [8, 12, 24, 0.56], torch: 2.80 },
+    // Pagi (165..180s): cool-rosy sunrise transition back to Siang
+    { t: 173, bg: 0xF0D6CB, sun: 0xFFC79B, sunI: 1.28, sky: 0xFDE2D4, gnd: 0x6C564C, hemiI: 0.68, moonI: 0.12, exp: 1.06, fog: 0.0124, oc: [255, 206, 152, 0.08], oe: [108, 76, 118, 0.28], torch: 0.80 },
+    { t: 180, bg: 0xEEF3F6, sun: 0xFFE7B8, sunI: 1.85, sky: 0xF4F9FD, gnd: 0x7A6648, hemiI: 0.84, moonI: 0.00, exp: 1.12, fog: 0.0112, oc: [255, 255, 255, 0.00], oe: [16, 10, 6, 0.30], torch: 0.0 }
+  ];
+
+  function lerpNum(a, b, k) { return a + (b - a) * k; }
+  function smoothstep01(x) { return x * x * (3 - 2 * x); }
+
+  function applyEnvironment(skipFogRedraw) {
+    const t = ((envCycleSec % 180) + 180) % 180;
+    let phase = 'siang';
+    if (t >= 120 && t < 135) phase = 'sore';
+    else if (t >= 135 && t < 165) phase = 'malam';
+    else if (t >= 165) phase = 'pagi';
+    S.data.env.time = phase;
+
+    const isNight = phase === 'malam';
     const isRain = S.data.env.weather === 'hujan';
-    document.body.classList.toggle('mode-night', isNight);
     document.body.classList.toggle('mode-rain', isRain);
+    document.body.classList.toggle('mode-night', isNight);
+    document.body.classList.toggle('mode-dusk', phase === 'sore');
+    document.body.classList.toggle('mode-dawn', phase === 'pagi');
 
-    let mistColor = 0xEEF3F6;
-    if (!isNight && !isRain) {
-      mistColor = 0xEEF3F6;
-      scene.background.setHex(mistColor); scene.fog.color.setHex(mistColor); scene.fog.density = 0.0112;
-      sunLight.color.setHex(0xFFE7B8); sunLight.intensity = 1.85;
-      hemiLight.color.setHex(0xF4F9FD); hemiLight.groundColor.setHex(0x7A6648); hemiLight.intensity = 0.84;
-      moonLight.intensity = 0.0; renderer.toneMappingExposure = 1.12;
-    } else if (!isNight && isRain) {
-      mistColor = 0xCBD6DE;
-      scene.background.setHex(mistColor); scene.fog.color.setHex(mistColor); scene.fog.density = 0.0168;
-      sunLight.color.setHex(0xC2D1DC); sunLight.intensity = 0.72;
-      hemiLight.color.setHex(0xAFC1CE); hemiLight.groundColor.setHex(0x464B44); hemiLight.intensity = 0.68;
-      moonLight.intensity = 0.0; renderer.toneMappingExposure = 0.98;
-    } else if (isNight && !isRain) {
-      mistColor = 0x222E40;
-      scene.background.setHex(mistColor); scene.fog.color.setHex(mistColor); scene.fog.density = 0.014;
-      sunLight.intensity = 0.14;
-      hemiLight.color.setHex(0x5E78AA); hemiLight.groundColor.setHex(0x1E1C26); hemiLight.intensity = 0.42;
-      moonLight.intensity = 0.84; renderer.toneMappingExposure = 0.98;
-    } else {
-      mistColor = 0x16202E;
-      scene.background.setHex(mistColor); scene.fog.color.setHex(mistColor); scene.fog.density = 0.019;
-      sunLight.intensity = 0.06;
-      hemiLight.color.setHex(0x445B7E); hemiLight.groundColor.setHex(0x14161D); hemiLight.intensity = 0.34;
-      moonLight.intensity = 0.60; renderer.toneMappingExposure = 0.95;
+    // Find surrounding keyframes for smooth continuous lighting transition
+    let k0 = ENV_KEYS[0], k1 = ENV_KEYS[ENV_KEYS.length - 1];
+    for (let i = 0; i < ENV_KEYS.length - 1; i++) {
+      if (t >= ENV_KEYS[i].t && t <= ENV_KEYS[i + 1].t) {
+        k0 = ENV_KEYS[i];
+        k1 = ENV_KEYS[i + 1];
+        break;
+      }
     }
-    if (edgeMistMat) edgeMistMat.color.setHex(mistColor);
-    if (outerMistMat) outerMistMat.color.setHex(mistColor);
-    updateFogVisuals();
+    const span = Math.max(0.001, k1.t - k0.t);
+    const u = smoothstep01(Math.max(0, Math.min(1, (t - k0.t) / span)));
 
-    rainPoints.visible = isRain;
+    _envBgCol.setHex(k0.bg).lerp(_envTmpCol.setHex(k1.bg), u);
+    let sunI = lerpNum(k0.sunI, k1.sunI, u);
+    let hemiI = lerpNum(k0.hemiI, k1.hemiI, u);
+    let moonI = lerpNum(k0.moonI, k1.moonI, u);
+    let exp = lerpNum(k0.exp, k1.exp, u);
+    let fogD = lerpNum(k0.fog, k1.fog, u);
+    let torchI = lerpNum(k0.torch, k1.torch, u);
+
+    _envSunCol.setHex(k0.sun).lerp(_envTmpCol.setHex(k1.sun), u);
+    _envHemiSkyCol.setHex(k0.sky).lerp(_envTmpCol.setHex(k1.sky), u);
+    _envHemiGndCol.setHex(k0.gnd).lerp(_envTmpCol.setHex(k1.gnd), u);
+
+    // Smoothly blend rain atmosphere when active
+    if (rainBlend > 0.005) {
+      const targetRainBg = isNight ? _envRainNightBg : _envRainBg;
+      _envBgCol.lerp(targetRainBg, rainBlend);
+      _envSunCol.lerp(_envRainSun, rainBlend * 0.85);
+      _envHemiSkyCol.lerp(_envRainSky, rainBlend * 0.75);
+      _envHemiGndCol.lerp(_envRainGnd, rainBlend * 0.75);
+      sunI = lerpNum(sunI, isNight ? 0.06 : 0.72, rainBlend);
+      hemiI = lerpNum(hemiI, isNight ? 0.34 : 0.68, rainBlend);
+      moonI = lerpNum(moonI, isNight ? 0.60 : 0.0, rainBlend);
+      exp = lerpNum(exp, isNight ? 0.95 : 0.98, rainBlend);
+      fogD = lerpNum(fogD, isNight ? 0.019 : 0.0168, rainBlend);
+      torchI = Math.max(torchI, 0.7 * rainBlend);
+    }
+
+    scene.background.copy(_envBgCol);
+    scene.fog.color.copy(_envBgCol);
+    scene.fog.density = fogD;
+    sunLight.color.copy(_envSunCol);
+    sunLight.intensity = sunI;
+    hemiLight.color.copy(_envHemiSkyCol);
+    hemiLight.groundColor.copy(_envHemiGndCol);
+    hemiLight.intensity = hemiI;
+    moonLight.intensity = moonI;
+    renderer.toneMappingExposure = exp;
+
+    if (edgeMistMat) edgeMistMat.color.copy(_envBgCol);
+    if (outerMistMat) outerMistMat.color.copy(_envBgCol);
+
+    // Smooth CSS vignette tint overlay matching lighting phase
+    const ov = document.getElementById('atmosphere-overlay');
+    if (ov) {
+      const cr = Math.round(lerpNum(k0.oc[0], k1.oc[0], u));
+      const cg = Math.round(lerpNum(k0.oc[1], k1.oc[1], u));
+      const cb = Math.round(lerpNum(k0.oc[2], k1.oc[2], u));
+      const ca = lerpNum(k0.oc[3], k1.oc[3], u).toFixed(3);
+      const er = Math.round(lerpNum(k0.oe[0], k1.oe[0], u));
+      const eg = Math.round(lerpNum(k0.oe[1], k1.oe[1], u));
+      const eb = Math.round(lerpNum(k0.oe[2], k1.oe[2], u));
+      const ea = lerpNum(k0.oe[3], k1.oe[3], u).toFixed(3);
+      ov.style.background = `radial-gradient(circle at center, rgba(${cr},${cg},${cb},${ca}) 44%, rgba(${er},${eg},${eb},${ea}) 100%)`;
+    }
+
+    rainPoints.visible = rainBlend > 0.08;
     const terrainTiles = worldGroup.getObjectByName('terrainTiles');
     if (terrainTiles) {
-      terrainTiles.material.roughness = isRain ? 0.38 : 0.88;
-      terrainTiles.material.metalness = isRain ? 0.16 : 0.04;
+      terrainTiles.material.roughness = lerpNum(0.88, 0.38, rainBlend);
+      terrainTiles.material.metalness = lerpNum(0.04, 0.16, rainBlend);
     }
-    const torchIntensity = isNight ? 2.8 : isRain ? 0.7 : 0.0;
+    const torchesOn = torchI > 0.12;
     for (let i = 0; i < torchRefs.length; i++) {
-      torchRefs[i].torchLight.intensity = torchIntensity;
-      torchRefs[i].flame.visible = isNight || isRain;
+      torchRefs[i].torchLight.intensity = torchI;
+      torchRefs[i].flame.visible = torchesOn;
+    }
+
+    if (!skipFogRedraw || isNight !== lastFogNightFlag || phase !== lastEnvApplyPhase) {
+      lastFogNightFlag = isNight;
+      lastEnvApplyPhase = phase;
+      updateFogVisuals();
     }
   }
 
@@ -1698,7 +1784,7 @@ KON.Engine = (function () {
 
   function applyCheatCode(rawText) {
     const code = String(rawText || '').trim().toLowerCase();
-    if (!code) return { ok: false, message: 'Ketik: daging, kayu, emas, kesuwen, melek, sugih, kaya, normal' };
+    if (!code) return { ok: false, message: 'Ketik: daging, kayu, emas, kesuwen, melek, pintar, sugih, kaya, normal' };
     if (code === 'daging' || code === 'pangan') {
       S.data.resources.food = (S.data.resources.food || 0) + 1000;
       if (KON.Audio) KON.Audio.play('build');
@@ -1736,10 +1822,19 @@ KON.Engine = (function () {
       S.data.cheats.revealAll = true;
       updateFogVisuals();
       if (KON.Audio) KON.Audio.play('select');
-      if (onToast) onToast('Cheat melek aktif: Seluruh peta terbuka!');
+      if (onToast) onToast('Cheat melek aktif: Medan & bangunan terbuka (pasukan musuh tetap tersembunyi)!');
       haptic(25);
       if (onUiSync) onUiSync();
-      return { ok: true, message: 'Area gelap hilang, seluruh peta terbuka!' };
+      return { ok: true, message: 'Peta terbuka! Pasukan & pekerja musuh tetap tersembunyi.' };
+    }
+    if (code === 'pintar') {
+      S.data.cheats.smartWorkers = true;
+      smartWorkerTimer = 0;
+      if (KON.Audio) KON.Audio.play('select');
+      if (onToast) onToast('Cheat pintar aktif: Pekerja otomatis selesaikan, perbaiki & balance SDA!');
+      haptic(25);
+      if (onUiSync) onUiSync();
+      return { ok: true, message: 'Pekerja Anda kini pintar & mandiri!' };
     }
     if (code === 'sugih') {
       S.data.cheats.unlimitedPlayer = true;
@@ -1776,6 +1871,7 @@ KON.Engine = (function () {
       S.data.cheats.revealAll = false;
       S.data.cheats.unlimitedPlayer = false;
       S.data.cheats.unlimitedAll = false;
+      S.data.cheats.smartWorkers = false;
       if (hadInf) {
         S.data.resources.wood = Math.min(S.data.resources.wood, 600);
         S.data.resources.food = Math.min(S.data.resources.food, 500);
@@ -2636,6 +2732,7 @@ KON.Engine = (function () {
       const combatUnits = aliveUnits.filter(u => u.type !== 'pekerja' && u.type !== 'perahu_ikan' && !u.isTransport && !u.isDoctor);
       const doctors = aliveUnits.filter(u => u.isDoctor);
       const myBuildings = S.data.buildings.filter(b => b.owner === kid && b.hp > 0);
+      const unfinishedSites = myBuildings.filter(b => b.underConstruction);
       const pendopo = myBuildings.find(b => b.type === 'pendopo');
       let barak = myBuildings.find(b => b.type === 'barak');
       let tankFac = myBuildings.find(b => b.type === 'pabrik_tank');
@@ -2648,10 +2745,61 @@ KON.Engine = (function () {
       const farms = myBuildings.filter(b => b.type === 'peternakan');
       const sawahs = myBuildings.filter(b => b.type === 'sawah');
 
-      // Helper for AI to auto-construct buildings around its Pendopo
+      // Assign up to `maxBuilders` AI workers to a construction site (prefers idle, falls back to gatherers)
+      const assignAiBuilders = (site, maxBuilders) => {
+        if (!site || workers.length === 0) return;
+        const already = workers.filter(w => w.task === 'build' && w.buildTargetId === site.id).length;
+        let need = Math.max(0, (maxBuilders || 2) - already);
+        if (need <= 0) return;
+        const pool = workers
+          .filter(w => !(w.task === 'build' && w.buildTargetId === site.id) && w.task !== 'return')
+          .sort((a, b) => {
+            const pa = a.task === 'idle' ? 0 : (a.task === 'gather' ? 1 : (a.task === 'farm' ? 2 : 3));
+            const pb = b.task === 'idle' ? 0 : (b.task === 'gather' ? 1 : (b.task === 'farm' ? 2 : 3));
+            if (pa !== pb) return pa - pb;
+            return Math.hypot(a.x - site.x, a.z - site.z) - Math.hypot(b.x - site.x, b.z - site.z);
+          });
+        for (let i = 0; i < pool.length && need > 0; i++) {
+          const w = pool[i];
+          if (w.task === 'build' && w.buildTargetId) continue;
+          w.task = 'build';
+          w.buildTargetId = site.id;
+          w.repairTargetId = null;
+          w.farmBuildingId = null;
+          w.resourceTile = null;
+          w.huntAnimalId = null;
+          w.path = [];
+          need--;
+        }
+      };
+
+      // Helper for AI to queue units through building trainQueue (uses real wait time!)
+      const countQueued = unitTypeFilter => myBuildings.reduce((acc, b) => {
+        if (!b.trainQueue) return acc;
+        return acc + b.trainQueue.filter(q => !unitTypeFilter || unitTypeFilter(q.unitType)).length;
+      }, 0);
+      const aiEnqueueUnit = (building, unitType, maxQ) => {
+        if (!building || building.underConstruction || building.hp <= 0) return false;
+        if (!building.trainQueue) building.trainQueue = [];
+        if (building.trainQueue.length >= (maxQ || 3)) return false;
+        const uDef = C.UNITS[unitType];
+        if (!uDef) return false;
+        const uCost = uDef.cost || {};
+        if (!allRich && (fr.wood < (uCost.wood || 0) || fr.food < (uCost.food || 0) || fr.gold < (uCost.gold || 0))) return false;
+        if (!allRich) {
+          fr.wood -= (uCost.wood || 0);
+          fr.food -= (uCost.food || 0);
+          fr.gold -= (uCost.gold || 0);
+        }
+        building.trainQueue.push({ unitType, elapsed: 0, duration: uDef.trainTime || 5 });
+        return true;
+      };
+
+      // Helper for AI to start constructing buildings (requires AI workers & shows rubble build animation!)
       const tryAiBuild = bType => {
-        if (!pendopo) return null;
-        const bCost = C.BUILDINGS[bType].cost;
+        if (!pendopo || workers.length === 0 || unfinishedSites.length >= 2) return null;
+        const bDef = C.BUILDINGS[bType];
+        const bCost = bDef.cost;
         if (!allRich && (fr.wood < (bCost.wood || 0) || fr.food < (bCost.food || 0) || fr.gold < (bCost.gold || 0))) return null;
         const span = bType === 'menara' ? 13 : 11;
         const halfSpan = Math.floor(span / 2);
@@ -2668,24 +2816,30 @@ KON.Engine = (function () {
               fr.gold -= (bCost.gold || 0);
             }
             const nb = S.addBuilding(bType, tx, tz, kid, 0);
+            nb.underConstruction = true;
+            nb.buildProgress = 0;
+            nb.buildTime = bDef.buildTime || 8;
+            nb.hp = Math.max(20, Math.round(nb.maxHp * 0.12));
             spawnBuildingMesh(nb);
+            unfinishedSites.push(nb);
+            assignAiBuilders(nb, isHard ? 2 : 1);
             return nb;
           }
         }
         return null;
       };
 
-      // Helper for AI to build a perimeter ring of defensive walls around its Pendopo with cardinal exit gaps
+      // Helper for AI to build a perimeter ring of defensive walls using workers & animation
       const tryAiBuildWallRing = () => {
-        if (!pendopo) return null;
-        const wCost = C.BUILDINGS.tembok.cost;
+        if (!pendopo || workers.length === 0 || unfinishedSites.length >= 2) return null;
+        const wDef = C.BUILDINGS.tembok;
+        const wCost = wDef.cost;
         if (!allRich && (fr.wood < (wCost.wood || 0) || fr.gold < (wCost.gold || 0))) return null;
         const r = 4;
         for (let ox = -r; ox <= r; ox++) {
           for (let oz = -r; oz <= r; oz++) {
             const onEdge = Math.abs(ox) === r || Math.abs(oz) === r;
             if (!onEdge) continue;
-            // Leave cardinal center gaps so workers & troops exit smoothly
             if (Math.abs(ox) <= 1 && Math.abs(oz) === r) continue;
             if (Math.abs(oz) <= 1 && Math.abs(ox) === r) continue;
             const tx = pendopo.gx + ox;
@@ -2697,13 +2851,22 @@ KON.Engine = (function () {
               }
               const rot = Math.abs(ox) >= Math.abs(oz) ? 1 : 0;
               const nb = S.addBuilding('tembok', tx, tz, kid, rot);
+              nb.underConstruction = true;
+              nb.buildProgress = 0;
+              nb.buildTime = wDef.buildTime || 5;
+              nb.hp = Math.max(20, Math.round(nb.maxHp * 0.12));
               spawnBuildingMesh(nb);
+              unfinishedSites.push(nb);
+              assignAiBuilders(nb, 1);
               return nb;
             }
           }
         }
         return null;
       };
+
+      // Always keep unfinished AI construction sites staffed first!
+      unfinishedSites.forEach(site => assignAiBuilders(site, isHard ? 2 : 1));
 
       if (pendopo && !barak) barak = tryAiBuild('barak');
       if (pendopo && houses.length < (isHard ? 3 : 1) && aliveUnits.length >= 6) tryAiBuild('bale');
@@ -2718,17 +2881,23 @@ KON.Engine = (function () {
       const targetWalls = isHard ? 20 : (S.data.difficulty === 'sedang' ? 8 : 0);
       const targetTowers = isHard ? 4 : (S.data.difficulty === 'sedang' ? 2 : 1);
       if (pendopo && walls.length < targetWalls && (isHard || barak)) {
-        const wBuilt = tryAiBuildWallRing();
-        if (isHard && wBuilt && walls.length + 1 < targetWalls) tryAiBuildWallRing();
+        tryAiBuildWallRing();
       }
-      if (pendopo && barak && towers.length < targetTowers) {
+      if (pendopo && barak && !barak.underConstruction && towers.length < targetTowers) {
         tryAiBuild('menara');
       }
 
-      // Keep idle AI workers farming sawah/peternakan or gathering wood/food/gold
+      // Keep idle AI workers repairing damaged buildings, farming sawah/peternakan, or gathering resources
       workers.forEach(w => {
+        if (w.task === 'build' && w.buildTargetId) return;
+        if (w.task === 'repair' && w.repairTargetId) return;
         if (w.task === 'farm' && w.farmBuildingId) return;
         if (w.task === 'idle' || (!w.resourceTile && !w.huntAnimalId)) {
+          const hurtB = myBuildings.find(b => b.type !== 'pendopo' && !b.underConstruction && b.hp < b.maxHp * 0.9);
+          if (hurtB) {
+            w.task = 'repair'; w.repairTargetId = hurtB.id; w.resourceTile = null; w.huntAnimalId = null; w.path = [];
+            return;
+          }
           const openFarm = myBuildings.find(b =>
             (b.type === 'sawah' || b.type === 'peternakan') && !b.underConstruction &&
             workers.filter(ow => ow.task === 'farm' && ow.farmBuildingId === b.id).length < 1
@@ -2741,13 +2910,10 @@ KON.Engine = (function () {
         }
       });
 
-      // Train replacement workers up to difficulty cap (6 on Sulit)
-      if (pendopo && workers.length < maxWorkers && fr.food >= 40) {
-        if (!allRich) fr.food -= 40;
-        const ang = Math.random() * Math.PI * 2;
-        const u = S.addUnit('pekerja', pendopo.x + Math.cos(ang) * 2.8, pendopo.z + Math.sin(ang) * 2.8, kid);
-        spawnUnitMesh(u);
-        assignNearestResource(u);
+      // Train replacement workers via Pendopo queue (real wait time!)
+      const queuedWorkers = countQueued(ut => ut === 'pekerja');
+      if (pendopo && !pendopo.underConstruction && (workers.length + queuedWorkers) < maxWorkers) {
+        aiEnqueueUnit(pendopo, 'pekerja', 3);
       }
 
       // Rival AI upgrades its own Era, Weapons/Vehicles, and Walls up to diffCfg.aiMaxTier (Lv.7!)
@@ -2775,44 +2941,30 @@ KON.Engine = (function () {
         }
       }
 
-      // Train evolving army from dedicated buildings up to difficulty soft cap (2x/tick on Sulit when behind!)
-      const trainAttempts = (isHard && combatUnits.length < Math.max(aiMaxArmy - 2, playerCombatCount + 2)) ? 2 : 1;
+      // Queue evolving army from dedicated FINISHED buildings (respects trainQueue wait time!)
+      const queuedCombat = countQueued(ut => ut !== 'pekerja' && ut !== 'dokter' && ut !== 'perahu_ikan');
+      const trainAttempts = (isHard && (combatUnits.length + queuedCombat) < Math.max(aiMaxArmy - 2, playerCombatCount + 2)) ? 2 : 1;
       for (let ti = 0; ti < trainAttempts; ti++) {
-        if (combatUnits.length >= aiMaxArmy) break;
+        if ((combatUnits.length + countQueued(ut => ut !== 'pekerja' && ut !== 'dokter' && ut !== 'perahu_ikan')) >= aiMaxArmy) break;
         const candidates = [];
-        if (barak) candidates.push({ ut: 'tombak', b: barak }, { ut: 'pemanah', b: barak }, { ut: 'kavaleri', b: barak });
-        if (tankFac && ft.istana >= 2) {
+        if (barak && !barak.underConstruction) candidates.push({ ut: 'tombak', b: barak }, { ut: 'pemanah', b: barak }, { ut: 'kavaleri', b: barak });
+        if (tankFac && !tankFac.underConstruction && ft.istana >= 2) {
           candidates.push({ ut: 'pelontar', b: tankFac }, { ut: 'tank_ringan', b: tankFac }, { ut: 'tank_berat', b: tankFac });
         }
-        if (airBase && ft.istana >= 5) {
+        if (airBase && !airBase.underConstruction && ft.istana >= 5) {
           candidates.push({ ut: 'pesawat', b: airBase }, { ut: 'pesawat_tempur', b: airBase }, { ut: 'helikopter', b: airBase });
         }
-        if (rocketSilo && ft.istana >= 6) {
+        if (rocketSilo && !rocketSilo.underConstruction && ft.istana >= 6) {
           candidates.push({ ut: 'roket', b: rocketSilo }, { ut: 'roket_balistik', b: rocketSilo }, { ut: 'roket_anti', b: rocketSilo });
         }
         if (candidates.length === 0) break;
         const pick = candidates[Math.floor(Math.random() * candidates.length)];
-        const uCost = C.UNITS[pick.ut].cost;
-        if (fr.wood >= (uCost.wood || 0) && fr.food >= (uCost.food || 0) && fr.gold >= (uCost.gold || 0)) {
-          if (!allRich) {
-            fr.wood -= (uCost.wood || 0);
-            fr.food -= (uCost.food || 0);
-            fr.gold -= (uCost.gold || 0);
-          }
-          const ang = Math.random() * Math.PI * 2;
-          const u = S.addUnit(pick.ut, pick.b.x + Math.cos(ang) * 2.8, pick.b.z + Math.sin(ang) * 2.8, kid);
-          spawnUnitMesh(u);
-          combatUnits.push(u);
-        } else {
-          break;
-        }
+        aiEnqueueUnit(pick.b, pick.ut, 3);
       }
 
-      // At Lv.7, AI can train a Combat Doctor if it has a Hospital
-      if (rsakit && ft.istana >= 7 && doctors.length < 1 && fr.gold >= 130 && fr.food >= 75) {
-        if (!allRich) { fr.wood -= 45; fr.food -= 75; fr.gold -= 130; }
-        const u = S.addUnit('dokter', rsakit.x + 2.4, rsakit.z, kid);
-        spawnUnitMesh(u);
+      // At Lv.7, AI can queue a Combat Doctor if it has a finished Hospital
+      if (rsakit && !rsakit.underConstruction && ft.istana >= 7 && (doctors.length + countQueued(ut => ut === 'dokter')) < 1) {
+        aiEnqueueUnit(rsakit, 'dokter', 2);
       }
 
       // Periodically send attack squad toward any hostile kingdom (true free-for-all in 3/4-kingdom matches!)
@@ -2850,8 +3002,138 @@ KON.Engine = (function () {
     });
   }
 
+  function stepSmartPlayerWorkers(dt) {
+    smartWorkerTimer -= dt;
+    if (smartWorkerTimer > 0) return;
+    smartWorkerTimer = 2.0;
+
+    const pid = S.data.playerFactionId;
+    const hasSchool = S.data.buildings.some(b => b.owner === pid && b.type === 'sekolah' && !b.underConstruction && b.hp > 0);
+    const smartOn = hasSchool || !!(S.data.cheats && S.data.cheats.smartWorkers);
+    if (!smartOn) return;
+
+    const workers = S.data.units.filter(u => u.owner === pid && u.hp > 0 && u.type === 'pekerja' && !u.inTransport && !u.inHospital && !u.inPalace);
+    if (workers.length === 0) return;
+
+    const unfinished = S.data.buildings.filter(b => b.owner === pid && b.hp > 0 && b.underConstruction);
+    const damaged = S.data.buildings.filter(b => b.owner === pid && b.hp > 0 && !b.underConstruction && b.type !== 'pendopo' && b.hp < b.maxHp * 0.96);
+
+    const assignWorkerToResourceKind = (w, kind) => {
+      w.buildTargetId = null;
+      w.repairTargetId = null;
+      if (kind === 'food') {
+        const openFarm = S.data.buildings.find(b =>
+          b.owner === pid && (b.type === 'sawah' || b.type === 'peternakan') && !b.underConstruction && b.hp > 0 &&
+          workers.filter(ow => ow.task === 'farm' && ow.farmBuildingId === b.id).length < (C.BUILDINGS[b.type].maxWorkers || 3)
+        );
+        if (openFarm) {
+          w.task = 'farm'; w.farmBuildingId = openFarm.id; w.resourceTile = null; w.huntAnimalId = null; w.path = [];
+          return;
+        }
+      }
+      w.farmBuildingId = null;
+      assignNearestResource(w, kind);
+    };
+
+    const getLowestKind = () => {
+      const r = S.data.resources;
+      const entries = [
+        { k: 'wood', v: r.wood || 0 },
+        { k: 'food', v: r.food || 0 },
+        { k: 'gold', v: r.gold || 0 }
+      ].sort((a, b) => a.v - b.v);
+      return entries;
+    };
+
+    // 1. Send idle (or excess) workers to finish any unfinished buildings
+    unfinished.forEach(site => {
+      const curBuilders = workers.filter(w => w.task === 'build' && w.buildTargetId === site.id).length;
+      if (curBuilders >= 2) return;
+      const helper = workers.find(w => w.task === 'idle') || (curBuilders === 0 ? workers.find(w => w.task === 'gather' || w.task === 'farm') : null);
+      if (helper) {
+        helper.task = 'build';
+        helper.buildTargetId = site.id;
+        helper.repairTargetId = null;
+        helper.farmBuildingId = null;
+        helper.resourceTile = null;
+        helper.huntAnimalId = null;
+        helper.path = [];
+      }
+    });
+
+    // 2. Send idle (or available gatherer if none assigned) to auto-repair damaged friendly buildings (except pendopo which self-repairs)
+    damaged.forEach(db => {
+      const curRep = workers.filter(w => w.task === 'repair' && w.repairTargetId === db.id).length;
+      if (curRep >= 1) return;
+      const helper = workers.find(w => w.task === 'idle') || workers.find(w => w.task === 'gather');
+      if (helper) {
+        helper.task = 'repair';
+        helper.repairTargetId = db.id;
+        helper.buildTargetId = null;
+        helper.farmBuildingId = null;
+        helper.resourceTile = null;
+        helper.huntAnimalId = null;
+        helper.path = [];
+      }
+    });
+
+    // 3. No worker stays idle: send idle workers to the LOWEST resource!
+    const sortedRes = getLowestKind();
+    const lowestKind = sortedRes[0].k;
+    workers.forEach(w => {
+      if (w.task === 'idle') {
+        assignWorkerToResourceKind(w, lowestKind);
+      }
+    });
+
+    // 4. Smart resource balancing: if most abundant resource far exceeds lowest, shift 1 worker over!
+    const minItem = sortedRes[0];
+    const maxItem = sortedRes[2];
+    if ((maxItem.v - minItem.v) >= 70 && maxItem.v > Math.max(40, minItem.v * 1.35)) {
+      const countForKind = kind => workers.filter(w =>
+        (w.task === 'gather' && w.resourceTile && w.resourceTile.kind === kind) ||
+        (kind === 'food' && w.task === 'farm' && w.farmBuildingId)
+      ).length;
+      if (countForKind(maxItem.k) > 0 && countForKind(minItem.k) < countForKind(maxItem.k)) {
+        const donor = workers.find(w =>
+          (w.task === 'gather' && w.resourceTile && w.resourceTile.kind === maxItem.k) ||
+          (maxItem.k === 'food' && w.task === 'farm' && w.farmBuildingId)
+        );
+        if (donor) assignWorkerToResourceKind(donor, minItem.k);
+      }
+    }
+  }
+
   function stepSimulation(dt) {
     if (!S.data.started || S.data.gameOver || S.data.victory) return;
+
+    // Smooth automatic day/night cycle (120s siang, 15s sore, 30s malam, 15s pagi)
+    envCycleSec = (envCycleSec + dt) % 180;
+    // Automatic random weather every 300s (5 min), rain lasts 30s
+    if (rainActiveTimer > 0) {
+      rainActiveTimer -= dt;
+      if (rainActiveTimer <= 0) {
+        rainActiveTimer = 0;
+        S.data.env.weather = 'terik';
+      }
+    } else {
+      weatherCycleTimer -= dt;
+      if (weatherCycleTimer <= 0) {
+        weatherCycleTimer = 300;
+        if (Math.random() < 0.85) {
+          S.data.env.weather = 'hujan';
+          rainActiveTimer = 30;
+          if (onToast) onToast('Hujan turun selama 30 detik!');
+        }
+      }
+    }
+    const targetRain = S.data.env.weather === 'hujan' ? 1 : 0;
+    if (Math.abs(rainBlend - targetRain) > 0.002) {
+      rainBlend += (targetRain - rainBlend) * Math.min(1, dt * 0.95);
+    } else {
+      rainBlend = targetRain;
+    }
+    applyEnvironment(true);
 
     // Keep unlimited resource cheats topped up
     if (S.data.cheats && (S.data.cheats.unlimitedPlayer || S.data.cheats.unlimitedAll)) {
@@ -2868,13 +3150,14 @@ KON.Engine = (function () {
       });
     }
 
-    // Advance building training queues
+    // Advance building training queues (kesuwen instant applies strictly to PLAYER ONLY!)
     const isInstant = !!(S.data.cheats && S.data.cheats.instant);
+    const curPid = S.data.playerFactionId;
     for (let bi = 0; bi < S.data.buildings.length; bi++) {
       const b = S.data.buildings[bi];
       if (b.hp <= 0 || !b.trainQueue || !b.trainQueue.length) continue;
       const head = b.trainQueue[0];
-      head.elapsed = isInstant ? head.duration : (head.elapsed + dt);
+      head.elapsed = (isInstant && b.owner === curPid) ? head.duration : (head.elapsed + dt);
       if (head.elapsed >= head.duration) {
         b.trainQueue.shift();
         KON.Network.emit('spawn_unit', { playerId: b.owner, unitType: head.unitType, buildingId: b.id });
@@ -2902,6 +3185,7 @@ KON.Engine = (function () {
     }
 
     stepAIKingdoms(dt);
+    stepSmartPlayerWorkers(dt);
 
     // Dynamic calm vs tense music mood & war alert decay
     if (combatMoodTimer > 0) combatMoodTimer -= dt;
@@ -2929,6 +3213,10 @@ KON.Engine = (function () {
     S.data.buildings.forEach(b => {
       if (b.hp <= 0 || b.underConstruction) return;
       if (b.type === 'pendopo') {
+        // Palace (Istana) automatically self-repairs without needing workers!
+        if (b.hp < b.maxHp) {
+          b.hp = Math.min(b.maxHp, b.hp + (8 + (b.level || 1) * 3) * dt);
+        }
         const def = C.BUILDINGS.pendopo;
         const pRange = (def.range || 13.5) + Math.min(4, (b.level - 1) * 0.6);
         b.attackCd = (b.attackCd || 0) - dt;
@@ -3275,6 +3563,34 @@ KON.Engine = (function () {
         continue;
       }
 
+      // Land worker repairing damaged friendly buildings
+      if (u.type === 'pekerja' && u.task === 'repair' && u.repairTargetId) {
+        const rb = S.data.buildings.find(x => x.id === u.repairTargetId && x.hp > 0 && !x.underConstruction);
+        if (!rb || rb.hp >= rb.maxHp) {
+          u.repairTargetId = null;
+          u.task = 'idle';
+          u._repairingActive = false;
+        } else {
+          const rd = Math.hypot(rb.x - u.x, rb.z - u.z);
+          const reach = (rb.footprint || 1) * 1.15 + 2.35;
+          if (rd > reach) {
+            u._repairingActive = false;
+            moveTowards(u, rb.x, rb.z, dt);
+          } else {
+            u._repairingActive = true;
+            u.rotY = Math.atan2(rb.x - u.x, rb.z - u.z);
+            rb.hp = Math.min(rb.maxHp, rb.hp + (18 + (u.tier || 1) * 4) * dt);
+            u._buildSparkTimer = (u._buildSparkTimer || 0) + dt;
+            if (u._buildSparkTimer >= 0.72) {
+              u._buildSparkTimer = 0;
+              FX.spawnCombatEffect('build_dust', { x: rb.x + (Math.random() - 0.5) * rb.footprint, y: rb.y + 0.35, z: rb.z + (Math.random() - 0.5) * rb.footprint });
+              if (u.owner === pid && KON.Audio) KON.Audio.playSpatial('chop', rb.x, rb.z, controls.target, 22);
+            }
+          }
+        }
+        continue;
+      }
+
       // Land worker farming Sawah or Peternakan (only produces food when actively tended!)
       if (u.type === 'pekerja' && u.task === 'farm' && u.farmBuildingId) {
         const fb = S.data.buildings.find(x => x.id === u.farmBuildingId && x.hp > 0 && !x.underConstruction && (x.type === 'sawah' || x.type === 'peternakan'));
@@ -3486,7 +3802,7 @@ KON.Engine = (function () {
       if (!b.underConstruction || b.hp <= 0) continue;
       const cnt = activeBuilders[b.id] || 0;
       if (cnt <= 0) continue;
-      if (isInstant) {
+      if (isInstant && b.owner === pid) {
         b.buildProgress = 1;
       } else {
         const mult = 1 + (cnt - 1) * 0.65;
@@ -3905,6 +4221,7 @@ KON.Engine = (function () {
         else if (u.task === 'gather' && u.gatherTimer > 0 && u.type === 'pekerja') wp.rotation.x = Math.sin(nowSec * 9) * 0.55;
         else if (u.task === 'farm' && u._farmingActive && u.type === 'pekerja') wp.rotation.x = Math.sin(nowSec * 8.5) * 0.58;
         else if (u.task === 'build' && u._buildingActive && u.type === 'pekerja') wp.rotation.x = Math.sin(nowSec * 12) * 0.68;
+        else if (u.task === 'repair' && u._repairingActive && u.type === 'pekerja') wp.rotation.x = Math.sin(nowSec * 11) * 0.65;
         else { wp.rotation.x *= 0.85; wp.rotation.y *= 0.85; }
       }
 
@@ -4234,7 +4551,14 @@ KON.Engine = (function () {
       if (u.type === 'pekerja') assignNearestResource(u);
       if (u.type === 'perahu_ikan') assignNearestFishSpot(u);
     });
-    applyEnvironment();
+    envCycleSec = 0;
+    weatherCycleTimer = 300;
+    rainActiveTimer = 0;
+    rainBlend = 0;
+    smartWorkerTimer = 0;
+    S.data.env.time = 'siang';
+    S.data.env.weather = 'terik';
+    applyEnvironment(false);
     focusCameraOnKingdom(S.data.playerFactionId);
     updateFogVisuals();
     combatMoodTimer = 0;
