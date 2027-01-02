@@ -53,7 +53,8 @@ body.in-setup .build-bar,
 body.in-setup .res-strip,
 body.in-setup #btn-diplomacy,
 body.in-setup #btn-raid,
-body.in-setup #btn-chat {
+body.in-setup #btn-chat,
+body.in-setup #btn-exit {
   opacity: 0;
   pointer-events: none;
 }
@@ -463,14 +464,31 @@ body.mode-rain .atmosphere-overlay {
 .sel-meta {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
+}
+
+.sel-meta-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.sel-title-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 7px;
+  min-width: 0;
 }
 
 .sel-title {
   font-size: 12px;
   font-weight: 800;
   color: var(--gold);
+  white-space: nowrap;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
 }
 
@@ -478,8 +496,16 @@ body.mode-rain .atmosphere-overlay {
   font-size: 10px;
   color: var(--text-main);
   opacity: 0.88;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+}
+
+.sel-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
 }
 
 .sel-hp-track {
@@ -875,25 +901,14 @@ body.mode-rain .atmosphere-overlay {
   transform: scale(0.95);
 }
 
-.sel-foot {
-  margin-top: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
 .sel-extra {
-  font-size: 10px;
+  font-size: 9.5px;
+  line-height: 1.2;
   color: #F2E2C2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
-}
-
-.sel-foot-actions {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
 }
 
 .sel-demolish-btn {
@@ -1222,20 +1237,20 @@ body.popup-open .build-bar {
   animation: battlePulse 0.72s ease-in-out infinite;
 }
 
-/* Compact transparent FX & BGM volume popover */
+/* Compact transparent FX & BGM volume popover (matches glass HUD theme) */
 .volume-popover {
   position: fixed;
-  top: calc(var(--top-hud-bottom, calc(var(--safe-top) + 92px)) + 8px);
-  right: calc(var(--safe-right) + 12px);
+  top: calc(var(--top-hud-bottom, calc(var(--safe-top) + 64px)) + 8px);
+  right: max(10px, var(--safe-right));
   z-index: 36;
   width: 222px;
   padding: 10px 12px;
   border-radius: 14px;
   border: 1px solid var(--border-bronze);
-  background: rgba(20, 16, 12, 0.80);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.44);
+  background: var(--bg-glass);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2058,8 +2073,45 @@ body.popup-open .build-bar {
   text-transform: uppercase;
 }
 
+/* Centered Exit / Restart Confirmation Modal */
+.exit-card {
+  max-width: 310px;
+  text-align: center;
+  background: var(--bg-glass-med);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.exit-title {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--gold);
+  text-align: center;
+  letter-spacing: 0.03em;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+}
+
+.exit-sub {
+  margin: 0 0 14px;
+  font-size: 12px;
+  color: var(--text-dim);
+  text-align: center;
+  line-height: 1.4;
+}
+
+.exit-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.exit-span-2 {
+  grid-column: span 2;
+}
+
 /* Portrait phone layout safeguard — stack top HUD cleanly & keep tools strictly below */
-@media (max-width: 720px) {
+@media (orientation: portrait) and (max-width: 720px) {
   .top-hud {
     flex-direction: column;
     align-items: stretch;
@@ -2097,18 +2149,109 @@ body.popup-open .build-bar {
   }
 }
 
-/* Responsive landscape compact tweak */
-@media (max-height: 460px) {
-  .act-btn {
-    min-width: 60px;
-    min-height: 48px;
-    padding: 4px 6px;
+/* Landscape layout — flush left & right edges, wide open center, zero overlap with worker chip */
+@media (orientation: landscape) {
+  .top-hud {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+    gap: 10px;
+    padding: calc(var(--safe-top) + 6px) 10px 0 10px;
   }
-  .selection-chip, .build-bar {
-    bottom: calc(var(--safe-bottom) + 10px);
+  .res-strip {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+    padding: 4px 9px;
+    gap: 2px 6px;
+  }
+  .env-toggles {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+    gap: 4px;
+  }
+  .icon-toggle {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+  .icon-toggle svg {
+    width: 17px;
+    height: 17px;
+  }
+  .tactical-tools {
+    left: 10px;
+    top: calc(var(--top-hud-bottom, 50px) + 8px);
+    gap: 6px;
+  }
+  .minimap-cluster {
+    right: 10px;
+    top: calc(var(--top-hud-bottom, 50px) + 8px);
+    gap: 5px;
+  }
+  .minimap-wrap {
+    width: 88px;
+    height: 88px;
+  }
+  .map-dock-tabs {
+    width: 88px;
+    padding: 3px;
+    gap: 3px;
+  }
+  .map-dock-tabs .tab-btn.tab-icon-btn {
+    min-width: 38px;
+    min-height: 36px;
+  }
+  .volume-popover {
+    right: 10px;
+    top: calc(var(--top-hud-bottom, 50px) + 6px);
+  }
+  .selection-chip {
+    left: 10px;
+    bottom: calc(var(--safe-bottom) + 8px);
+    padding: 6px 9px;
+    max-width: calc(100vw - 120px);
+  }
+  .build-bar {
+    bottom: calc(var(--safe-bottom) + 8px);
+    max-width: calc(100vw - 120px);
   }
   body.popup-open .selection-chip,
   body.popup-open .build-bar {
-    bottom: calc(var(--safe-bottom) + 112px);
+    bottom: calc(var(--safe-bottom) + 106px);
+  }
+  .sel-train-row {
+    margin-top: 5px;
+  }
+  .sel-train-btn {
+    width: 40px;
+    height: 40px;
+  }
+  .act-btn {
+    min-width: 58px;
+    min-height: 46px;
+    padding: 4px 5px;
+  }
+  .toast-banner {
+    top: calc(var(--top-hud-bottom, 50px) + 8px);
+    max-width: calc(100vw - 230px);
+  }
+}
+
+/* Extra-short landscape phones safeguard */
+@media (orientation: landscape) and (max-height: 380px) {
+  .minimap-wrap {
+    width: 76px;
+    height: 76px;
+  }
+  .map-dock-tabs {
+    width: 76px;
+  }
+  .map-dock-tabs .tab-btn.tab-icon-btn {
+    min-width: 32px;
+    min-height: 32px;
+  }
+  .selection-chip {
+    max-width: calc(100vw - 104px);
   }
 }

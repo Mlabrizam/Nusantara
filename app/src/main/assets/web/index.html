@@ -63,6 +63,13 @@
         <span class="lan-dot" id="lan-dot"></span>
         <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.2" fill="currentColor"/><circle cx="6" cy="18" r="2.2" fill="currentColor"/><circle cx="18" cy="18" r="2.2" fill="currentColor"/><path d="M12 7.2V12M12 12L6 15.8M12 12l6 3.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       </button>
+      <button id="btn-exit" class="icon-toggle" aria-label="Keluar atau Main Ulang" title="Keluar / Main Ulang">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+          <polyline points="16 17 21 12 16 7"/>
+          <line x1="21" y1="12" x2="9" y2="12"/>
+        </svg>
+      </button>
     </div>
   </header>
 
@@ -147,18 +154,17 @@
     <button id="btn-build-cancel" class="pill-btn cancel">Batal</button>
   </div>
 
-  <!-- Transparent Compact Selection Chip -->
+  <!-- Transparent Compact Selection Chip (header holds status, delete & clear for minimal height) -->
   <div id="selection-chip" class="selection-chip hidden">
     <div class="sel-meta">
-      <span id="sel-title" class="sel-title">Pendopo</span>
-      <span id="sel-sub" class="sel-sub">Lv.1 · HP 900/900</span>
-    </div>
-    <div class="sel-hp-track"><div id="sel-hp-fill" class="sel-hp-fill"></div></div>
-    <!-- Icon-only train buttons for Pendopo / Barak / Dermaga -->
-    <div id="sel-train-row" class="sel-train-row hidden" role="group" aria-label="Latih Unit"></div>
-    <div class="sel-foot">
-      <span id="sel-extra" class="sel-extra"></span>
-      <div class="sel-foot-actions">
+      <div class="sel-meta-info">
+        <div class="sel-title-line">
+          <span id="sel-title" class="sel-title">Pendopo</span>
+          <span id="sel-sub" class="sel-sub">Lv.1 · HP 900/900</span>
+        </div>
+        <span id="sel-extra" class="sel-extra"></span>
+      </div>
+      <div class="sel-head-actions">
         <button id="btn-sel-demolish" class="sel-demolish-btn hidden" aria-label="Hancurkan bangunan atau bubarkan unit" title="Hancurkan / Bubarkan (bebaskan populasi)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/>
@@ -167,6 +173,9 @@
         <button id="btn-sel-clear" class="sel-clear-btn" aria-label="Lepas Pilihan">Lepas</button>
       </div>
     </div>
+    <div class="sel-hp-track"><div id="sel-hp-fill" class="sel-hp-fill"></div></div>
+    <!-- Icon-only train buttons for Pendopo / Barak / Dermaga / Pekerja -->
+    <div id="sel-train-row" class="sel-train-row hidden" role="group" aria-label="Latih Unit"></div>
   </div>
 
   <!-- Footer-Docked On-Demand Popup Sheet (Armada / Perintah) -->
@@ -274,6 +283,19 @@
         <button id="btn-chat-send" class="pill-btn confirm">Kirim</button>
       </div>
       <div id="chat-cheat-list" class="chat-cheat-list hidden" role="listbox" aria-label="Daftar Kode Cheat"></div>
+    </div>
+  </div>
+
+  <!-- Centered Exit / Restart Confirmation Modal -->
+  <div id="exit-modal" class="lan-modal hidden" role="dialog" aria-modal="true" aria-labelledby="exit-modal-title">
+    <div class="lan-card exit-card">
+      <h2 id="exit-modal-title" class="exit-title">Main Ulang</h2>
+      <p class="exit-sub">Mulai ulang pertempuran dari awal atau lanjut bermain?</p>
+      <div class="exit-actions">
+        <button id="btn-exit-restart" type="button" class="pill-btn confirm gameover-btn">Main Ulang</button>
+        <button id="btn-exit-menu" type="button" class="pill-btn cancel gameover-btn">Menu Awal</button>
+        <button id="btn-exit-cancel" type="button" class="pill-btn cancel gameover-btn exit-span-2">Lanjut Bermain</button>
+      </div>
     </div>
   </div>
 

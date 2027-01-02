@@ -619,7 +619,9 @@ KON.UI = (function () {
                     : ent.type === 'perahu_ikan'
                       ? (ent.task === 'gather' || ent.task === 'return' ? 'Menangkap ikan (tak habis)' : 'Ketuk titik ikan')
                       : ent.isTransport
-                        ? `Muatan ${(ent.passengers || []).length}/${ent.capacity || 8} · Ketuk pantai untuk turun`
+                        ? (ent.isAir
+                          ? `Muatan ${(ent.passengers || []).length}/${ent.capacity || 6} · Ketuk daratan untuk mendarat`
+                          : `Muatan ${(ent.passengers || []).length}/${ent.capacity || 8} · Ketuk pantai untuk turun`)
                         : ent.type === 'kapal_perang'
                           ? `Meriam ${ent.attack}`
                           : ent.isAir
@@ -1066,7 +1068,7 @@ KON.UI = (function () {
             trainRow.dataset.sig = sig;
             trainRow.innerHTML = '';
             if (pax.length === 0) {
-              trainRow.innerHTML = '<div class="list-empty">Kosong — pilih pasukan lalu ketuk kapal ini</div>';
+              trainRow.innerHTML = `<div class="list-empty">Kosong — pilih pasukan/pekerja lalu ketuk ${ent.isAir ? 'helikopter' : 'kapal'} ini</div>`;
             } else {
               pax.forEach(u => {
                 const wt = u.tier || S.getFactionTech(u.owner).senjata;
@@ -1266,6 +1268,54 @@ KON.UI = (function () {
         sync();
       });
     }
+
+    // Centered Exit / Restart confirmation modal
+    const exitBtn = document.getElementById('btn-exit');
+    const exitModal = document.getElementById('exit-modal');
+    const exitRestartBtn = document.getElementById('btn-exit-restart');
+    const exitMenuBtn = document.getElementById('btn-exit-menu');
+    const exitCancelBtn = document.getElementById('btn-exit-cancel');
+    if (exitBtn && exitModal) {
+      exitBtn.addEventListener('click', () => {
+        if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('click'); }
+        closePopup();
+        exitModal.classList.remove('hidden');
+      });
+      exitModal.addEventListener('click', ev => {
+        if (ev.target === exitModal) exitModal.classList.add('hidden');
+      });
+    }
+    if (exitRestartBtn && exitModal) {
+      exitRestartBtn.addEventListener('click', () => {
+        if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('click'); }
+        exitModal.classList.add('hidden');
+        setupModalForced = false;
+        closePopup();
+        KON.Engine.restartGame();
+      });
+    }
+    if (exitMenuBtn && exitModal) {
+      exitMenuBtn.addEventListener('click', () => {
+        if (KON.Audio) { KON.Audio.unlock(); KON.Audio.play('click'); }
+        exitModal.classList.add('hidden');
+        closePopup();
+        setupModalForced = true;
+        renderSetupModal();
+        sync();
+      });
+    }
+    if (exitCancelBtn && exitModal) {
+      exitCancelBtn.addEventListener('click', () => {
+        if (KON.Audio) KON.Audio.play('click');
+        exitModal.classList.add('hidden');
+      });
+    }
+
+    window.addEventListener('orientationchange', () => {
+      lastHudBottom = -1;
+      setTimeout(syncHudOffsets, 120);
+      setTimeout(syncHudOffsets, 320);
+    });
 
     document.getElementById('btn-raid').addEventListener('click', () => {
       if (KON.Audio) KON.Audio.unlock();

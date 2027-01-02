@@ -594,6 +594,8 @@ KON.CONFIG = {
       vision: 12,
       isAir: true,
       airModel: 'heli',
+      isTransport: true,
+      capacity: 6,
       requiresTech: { istana: 5 },
       trainTime: 9.5,
       spawnAt: 'pangkalan_udara',

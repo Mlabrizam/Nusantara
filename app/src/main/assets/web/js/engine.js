@@ -2136,15 +2136,20 @@ KON.Engine = (function () {
     haptic(14);
   }
 
-  function unloadFromTransport(shipId, unitId, nearX, nearZ) {
-    const ship = S.data.units.find(x => x.id === shipId && x.hp > 0 && x.isTransport);
+  function performTransportUnload(ship, unitId, nearX, nearZ) {
     if (!ship || !ship.passengers || ship.passengers.length === 0) return false;
-    const landTile = S.findNearestLandTile(nearX != null ? nearX : ship.x, nearZ != null ? nearZ : ship.z, 4);
-    if (!landTile) {
-      if (onToast) onToast('Dekatkan Kapal Angkut ke pantai atau pulau untuk menurunkan!');
-      return false;
+    const isHeli = !!ship.isAir;
+    let baseWp = null;
+    if (isHeli) {
+      baseWp = { x: nearX != null ? nearX : ship.x, z: nearZ != null ? nearZ : ship.z };
+    } else {
+      const landTile = S.findNearestLandTile(nearX != null ? nearX : ship.x, nearZ != null ? nearZ : ship.z, 4);
+      if (!landTile) {
+        if (onToast) onToast('Dekatkan Kapal Angkut ke pantai atau pulau untuk menurunkan!');
+        return false;
+      }
+      baseWp = C.gridToWorld(landTile.gx, landTile.gz);
     }
-    const baseWp = C.gridToWorld(landTile.gx, landTile.gz);
     const list = unitId ? ship.passengers.filter(id => id === unitId) : ship.passengers.slice();
     list.forEach((uid, idx) => {
       const u = S.data.units.find(x => x.id === uid && x.hp > 0);
@@ -2152,8 +2157,8 @@ KON.Engine = (function () {
         u.inTransport = null;
         u.boardTargetId = null;
         u.task = 'idle';
-        const ox = ((idx % 3) - 1) * 0.9;
-        const oz = (Math.floor(idx / 3) - 0.5) * 0.9;
+        const ox = ((idx % 3) - 1) * 0.95;
+        const oz = (Math.floor(idx / 3) - 0.5) * 0.95;
         u.x = baseWp.x + ox; u.z = baseWp.z + oz; u.y = S.getHeightAt(u.x, u.z);
         const um = unitMeshes.get(u.id);
         if (um) um.visible = true;
@@ -2165,9 +2170,44 @@ KON.Engine = (function () {
     });
     ship.unloadTargetPos = null;
     if (KON.Audio) KON.Audio.play('select');
-    if (onToast) onToast(`${list.length} pasukan diturunkan ke darat!`);
+    if (onToast) onToast(`${list.length} penumpang diturunkan${isHeli ? ' dari Helikopter' : ' ke darat'}!`);
     if (onUiSync) onUiSync();
     return true;
+  }
+
+  function unloadFromTransport(shipId, unitId, nearX, nearZ) {
+    const ship = S.data.units.find(x => x.id === shipId && x.hp > 0 && x.isTransport);
+    if (!ship || !ship.passengers || ship.passengers.length === 0) return false;
+    if (ship.isAir) {
+      const tx = nearX != null ? nearX : ship.x;
+      const tz = nearZ != null ? nearZ : ship.z;
+      const gTile = C.worldToGrid(tx, tz);
+      const tInfo = S.getTile(gTile.gx, gTile.gz);
+      if (tInfo && tInfo.terrain === 'water') {
+        const landTile = S.findNearestLandTile(tx, tz, 6);
+        if (!landTile) {
+          if (onToast) onToast('Arahkan Helikopter ke atas daratan untuk menurunkan!');
+          return false;
+        }
+        const lw = C.gridToWorld(landTile.gx, landTile.gz);
+        ship.unloadTargetPos = { x: lw.x, z: lw.z, shoreX: lw.x, shoreZ: lw.z };
+        ship.task = 'move';
+        ship.targetPos = { x: lw.x, z: lw.z };
+        ship.path = [];
+        if (onToast) onToast('Helikopter menuju daratan untuk mendarat...');
+        return true;
+      }
+      const groundY = S.getHeightAt(ship.x, ship.z);
+      if (ship._airAlt != null && ship._airAlt <= groundY + 0.6) {
+        ship._landHoldTimer = Math.max(ship._landHoldTimer || 0, 0.7);
+        return performTransportUnload(ship, unitId, ship.x, ship.z);
+      }
+      ship._pendingUnload = { x: tx, z: tz, unitId: unitId || null };
+      ship._landHoldTimer = 2.4;
+      if (onToast) onToast('Helikopter turun mendarat untuk menurunkan penumpang...');
+      return true;
+    }
+    return performTransportUnload(ship, unitId, nearX, nearZ);
   }
 
   function handleTap(clientX, clientY) {
@@ -2307,19 +2347,28 @@ KON.Engine = (function () {
           }
         }
 
-        // Selected ground units tap own Transport Ship -> walk to shore & board!
+        // Selected ground units/workers tap own Transport Ship or Helicopter -> board!
         if (kind === 'unit' && tappedEntity && tappedEntity.isTransport && tappedEntity.owner === pid && selectedUnits.length > 0) {
           const grounders = selectedUnits.filter(u => !u.isWater && !u.isAir && u.id !== tappedEntity.id);
           if (grounders.length > 0) {
             grounders.forEach(u => {
               u.boardTargetId = tappedEntity.id;
               u.hospitalTargetId = null;
+              u.buildTargetId = null;
+              u.repairTargetId = null;
+              u.farmBuildingId = null;
               u.task = 'board_ship';
               u.path = [];
             });
+            if (tappedEntity.isAir) {
+              tappedEntity._landHoldTimer = Math.max(tappedEntity._landHoldTimer || 0, 2.2);
+              tappedEntity.task = 'idle';
+              tappedEntity.targetPos = null;
+              tappedEntity.path = [];
+            }
             showCommandPing(tappedEntity.x, tappedEntity.z, false);
             if (KON.Audio) KON.Audio.play('click');
-            if (onToast) onToast(grounders.length + ' unit naik Kapal Angkut!');
+            if (onToast) onToast(grounders.length + (tappedEntity.isAir ? ' unit/pekerja naik Helikopter!' : ' unit naik Kapal Angkut!'));
             return;
           }
         }
@@ -2476,20 +2525,29 @@ KON.Engine = (function () {
       }
 
       if (selectedUnits.length > 0 && tile) {
-        // Transport ship tapped land/island -> sail near shore & unload all passengers!
+        // Loaded Transport Ship or Helicopter tapped land/island -> travel & unload!
         const transports = selectedUnits.filter(u => u.isTransport && u.passengers && u.passengers.length > 0);
         if (transports.length > 0 && tile.terrain !== 'water') {
+          let heliCount = 0;
           transports.forEach(tr => {
-            const wt = S.findAdjacentWaterTile(g.gx, g.gz);
-            const wp = C.gridToWorld(wt.gx, wt.gz);
-            tr.unloadTargetPos = { x: pt.x, z: pt.z, shoreX: wp.x, shoreZ: wp.z };
-            tr.task = 'move';
-            tr.targetPos = { x: wp.x, z: wp.z };
-            tr.path = [];
+            if (tr.isAir) {
+              tr.unloadTargetPos = { x: pt.x, z: pt.z, shoreX: pt.x, shoreZ: pt.z };
+              tr.task = 'move';
+              tr.targetPos = { x: pt.x, z: pt.z };
+              tr.path = [];
+              heliCount++;
+            } else {
+              const wt = S.findAdjacentWaterTile(g.gx, g.gz);
+              const wp = C.gridToWorld(wt.gx, wt.gz);
+              tr.unloadTargetPos = { x: pt.x, z: pt.z, shoreX: wp.x, shoreZ: wp.z };
+              tr.task = 'move';
+              tr.targetPos = { x: wp.x, z: wp.z };
+              tr.path = [];
+            }
           });
           showCommandPing(pt.x, pt.z, false);
           if (KON.Audio) KON.Audio.play('click');
-          if (onToast) onToast('Kapal Angkut menuju pantai untuk menurunkan pasukan!');
+          if (onToast) onToast(heliCount > 0 ? 'Helikopter terbang lalu mendarat menurunkan penumpang!' : 'Kapal Angkut menuju pantai untuk menurunkan pasukan!');
           return;
         }
 
@@ -3408,14 +3466,22 @@ KON.Engine = (function () {
         }
       }
 
-      // Boarding Kapal Angkut
+      // Boarding Kapal Angkut or Helikopter (smooth landing animation for Helicopter!)
       if (u.task === 'board_ship' && u.boardTargetId) {
         const ship = S.data.units.find(x => x.id === u.boardTargetId && x.hp > 0 && x.isTransport);
         if (!ship) { u.boardTargetId = null; u.task = 'idle'; }
         else {
+          const isHeli = !!ship.isAir;
           const sd = Math.hypot(ship.x - u.x, ship.z - u.z);
-          if (sd > 4.2) {
+          if (isHeli && sd < 7.0) {
+            ship._landHoldTimer = Math.max(ship._landHoldTimer || 0, 0.9);
+          }
+          if (sd > (isHeli ? 2.6 : 4.2)) {
             moveTowards(u, ship.x, ship.z, dt);
+          } else if (isHeli && ship._airAlt != null && ship._airAlt > S.getHeightAt(ship.x, ship.z) + 1.25) {
+            // Wait right underneath while helicopter finishes descending to the ground!
+            ship._landHoldTimer = Math.max(ship._landHoldTimer || 0, 0.9);
+            u.rotY = Math.atan2(ship.x - u.x, ship.z - u.z);
           } else {
             if (!ship.passengers) ship.passengers = [];
             const cap = ship.capacity || 8;
@@ -3425,6 +3491,7 @@ KON.Engine = (function () {
               u.task = 'idle';
               u.path = [];
               ship.passengers.push(u.id);
+              if (isHeli) ship._landHoldTimer = Math.max(ship._landHoldTimer || 0, 0.65);
               const um = unitMeshes.get(u.id);
               if (um) um.visible = false;
               S.data.selectedUnitIds = S.data.selectedUnitIds.filter(id => id !== u.id);
@@ -3432,24 +3499,30 @@ KON.Engine = (function () {
                 S.data.selection = null;
               }
               updateSelectionRings();
-              FX.spawnCombatEffect('water_splash', { x: ship.x, y: 0.1, z: ship.z });
+              FX.spawnCombatEffect(isHeli ? 'dust' : 'water_splash', { x: ship.x, y: isHeli ? S.getHeightAt(ship.x, ship.z) + 0.2 : 0.1, z: ship.z });
               if (u.owner === pid && KON.Audio) KON.Audio.play('select');
-              if (u.owner === pid && onToast) onToast(`Naik ke Kapal Angkut (${ship.passengers.length}/${cap})`);
+              if (u.owner === pid && onToast) onToast(`Naik ke ${isHeli ? 'Helikopter' : 'Kapal Angkut'} (${ship.passengers.length}/${cap})`);
               if (onUiSync) onUiSync();
             } else {
               u.boardTargetId = null; u.task = 'idle';
-              if (u.owner === pid && onToast) onToast('Kapal Angkut sudah penuh!');
+              if (u.owner === pid && onToast) onToast((isHeli ? 'Helikopter' : 'Kapal Angkut') + ' sudah penuh!');
             }
           }
           continue;
         }
       }
 
-      // Transport Ship auto-unload when arriving at target shoreline
+      // Transport Ship / Helicopter auto-unload when arriving at target spot
       if (u.isTransport && u.unloadTargetPos) {
         const td = Math.hypot(u.unloadTargetPos.shoreX - u.x, u.unloadTargetPos.shoreZ - u.z);
-        if (td < 2.9) {
-          unloadFromTransport(u.id, null, u.unloadTargetPos.x, u.unloadTargetPos.z);
+        if (td < (u.isAir ? 1.8 : 2.9)) {
+          if (u.isAir) {
+            u._pendingUnload = { x: u.unloadTargetPos.x, z: u.unloadTargetPos.z, unitId: null };
+            u._landHoldTimer = 2.4;
+            u.unloadTargetPos = null;
+          } else {
+            performTransportUnload(u, null, u.unloadTargetPos.x, u.unloadTargetPos.z);
+          }
           u.task = 'idle'; u.targetPos = null; u.path = [];
           continue;
         } else {
@@ -3712,14 +3785,15 @@ KON.Engine = (function () {
         continue;
       }
 
-      // Combat targeting (respects holdFire & attacks enemies during patrol!)
+      // Combat targeting (respects holdFire & attacks enemies during patrol; helicopter fights while airborne!)
+      const canFightTransport = !u.isTransport || (u.type === 'helikopter' && (u._airAlt == null || u._airAlt > S.getHeightAt(u.x, u.z) + 2.0));
       let target = null;
-      if (!u.holdFire && u.targetId && u.type !== 'perahu_ikan' && !u.isTransport && !u.isDoctor) {
+      if (!u.holdFire && u.targetId && u.type !== 'perahu_ikan' && canFightTransport && !u.isDoctor) {
         target = S.data.units.find(t => t.id === u.targetId && t.hp > 0 && !t.inTransport && !t.inHospital && !t.inPalace && S.isHostile(t.owner, u.owner)) ||
                  S.data.buildings.find(t => t.id === u.targetId && t.hp > 0 && S.isHostile(t.owner, u.owner));
         if (!target) u.targetId = null;
       }
-      if (!u.holdFire && !target && u.task !== 'move' && u.type !== 'perahu_ikan' && !u.isTransport && !u.isDoctor) {
+      if (!u.holdFire && !target && u.task !== 'move' && u.type !== 'perahu_ikan' && canFightTransport && !u.isDoctor) {
         const aggro = u.type === 'pekerja' ? 0 : (u.isAir ? 17.5 : u.isRocket ? 19.5 : u.isShipCombat ? 15.0 : u.isSiege ? 15.5 : 12.5);
         if (aggro > 0) target = findNearestEnemy(u.x, u.z, u.owner, aggro);
       }
@@ -4154,12 +4228,29 @@ KON.Engine = (function () {
       const m = unitMeshes.get(u.id);
       if (!m || !m.visible) return;
       const isMoving = u._movingFrame && (nowMs - u._movingFrame < 120);
-      const baseY = u.isAir
-        ? 6.2 + Math.sin(nowSec * 2.5 + u.walkPhase * 0.5) * 0.35
-        : (u.isWater ? 0.04 + Math.sin(nowSec * 2.2 + u.walkPhase * 0.4) * 0.045 : S.getHeightAt(u.x, u.z));
+      let baseY = 0;
+      if (u.isAir) {
+        const groundY = S.getHeightAt(u.x, u.z);
+        if (u._airAlt == null) u._airAlt = 6.2;
+        if (u._landHoldTimer > 0) u._landHoldTimer = Math.max(0, u._landHoldTimer - dt);
+        const wantLand = u.type === 'helikopter' && (u._landHoldTimer > 0 || !!u._pendingUnload);
+        const targetAlt = wantLand ? (groundY + 0.14) : (6.2 + Math.sin(nowSec * 2.5 + u.walkPhase * 0.5) * 0.35);
+        u._airAlt += (targetAlt - u._airAlt) * Math.min(1, dt * (wantLand ? 3.8 : 2.8));
+        baseY = Math.max(groundY + 0.10, u._airAlt);
+        if (u._pendingUnload && u._airAlt <= groundY + 0.58) {
+          const pu = u._pendingUnload;
+          u._pendingUnload = null;
+          u._landHoldTimer = 0.55;
+          performTransportUnload(u, pu.unitId, pu.x, pu.z);
+        }
+        m.rotation.z = wantLand ? (m.rotation.z * 0.85) : Math.sin(nowSec * 2.0 + u.walkPhase) * 0.08;
+      } else if (u.isWater) {
+        baseY = 0.04 + Math.sin(nowSec * 2.2 + u.walkPhase * 0.4) * 0.045;
+        m.rotation.z = Math.sin(nowSec * 1.6 + u.walkPhase * 0.3) * 0.035;
+      } else {
+        baseY = S.getHeightAt(u.x, u.z);
+      }
       m.position.set(u.x, baseY, u.z);
-      if (u.isAir) m.rotation.z = Math.sin(nowSec * 2.0 + u.walkPhase) * 0.08;
-      else if (u.isWater) m.rotation.z = Math.sin(nowSec * 1.6 + u.walkPhase * 0.3) * 0.035;
       m.rotation.y = u.rotY;
 
       const human = m.userData.humanParts;
@@ -4239,7 +4330,9 @@ KON.Engine = (function () {
         }
       }
 
-      updateHpBar(m.userData.hpBar, u.hp, u.maxHp, S.isHostile(u.owner, S.data.playerFactionId));
+      const isUnitSel = (S.data.selectedUnitIds && S.data.selectedUnitIds.includes(u.id)) ||
+        !!(S.data.selection && S.data.selection.kind === 'unit' && S.data.selection.id === u.id);
+      updateHpBar(m.userData.hpBar, u.hp, u.maxHp, S.isHostile(u.owner, S.data.playerFactionId), isUnitSel);
     });
 
     if (S.data.animals) {
@@ -4258,7 +4351,7 @@ KON.Engine = (function () {
             for (let li = 0; li < 4; li++) legs[li].rotation.x *= 0.8;
           }
         }
-        updateHpBar(am.userData.hpBar, a.hp, a.maxHp, true);
+        updateHpBar(am.userData.hpBar, a.hp, a.maxHp, true, false);
       });
     }
 
@@ -4283,7 +4376,8 @@ KON.Engine = (function () {
       if (finial) finial.rotation.y += dt * 0.9;
       const aura = m.getObjectByName('auraRing');
       if (aura) aura.rotation.z += dt * 0.25;
-      updateHpBar(m.userData.hpBar, b.hp, b.maxHp, S.isHostile(b.owner, S.data.playerFactionId));
+      const isBldSel = !!(S.data.selection && S.data.selection.kind === 'building' && S.data.selection.id === b.id);
+      updateHpBar(m.userData.hpBar, b.hp, b.maxHp, S.isHostile(b.owner, S.data.playerFactionId), isBldSel);
     });
 
     for (let i = 0; i < fishMeshes.length; i++) {
@@ -4512,11 +4606,11 @@ KON.Engine = (function () {
     }
   }
 
-  function updateHpBar(bar, hp, maxHp, isEnemy) {
+  function updateHpBar(bar, hp, maxHp, isEnemy, isSelected) {
     if (!bar) return;
-    const ratio = Math.max(0, Math.min(1, hp / maxHp));
-    bar.visible = ratio < 0.995;
+    bar.visible = !!isSelected;
     if (!bar.visible) return;
+    const ratio = Math.max(0, Math.min(1, hp / maxHp));
     bar.lookAt(camera.position);
     const fill = bar.userData.fill;
     fill.scale.x = Math.max(0.02, ratio);
